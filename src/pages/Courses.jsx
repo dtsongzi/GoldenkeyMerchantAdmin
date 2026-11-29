@@ -27,6 +27,10 @@ export default function Courses({ user }) {
   const [editing, setEditing] = useState(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  // 在读学员课时设置：教师 / 管理员均可改本人（名下）课程的学员课时
+  const [hourEdit, setHourEdit] = useState(null);
+  const [hourForm] = Form.useForm();
+  const [hourSaving, setHourSaving] = useState(false);
 
   const load = () => {
     const p = isAdmin ? api.listCourses() : api.teacherCourses();
@@ -83,6 +87,34 @@ export default function Courses({ user }) {
     load();
   };
 
+  const openHourEdit = (courseId, s) => {
+    setHourEdit({ courseId, record: s });
+    hourForm.setFieldsValue({
+      total_hours: Number(s.total_hours || 0),
+      used_hours: Number(s.used_hours || 0),
+    });
+  };
+  const saveHour = async () => {
+    const v = await hourForm.validateFields();
+    setHourSaving(true);
+    try {
+      const updated = await api.updateCourseHours(hourEdit.record.id, hourEdit.courseId, {
+        total_hours: Number(v.total_hours), used_hours: Number(v.used_hours),
+      });
+      setDetail((prev) => ({
+        ...prev,
+        [hourEdit.courseId]: {
+          ...prev[hourEdit.courseId],
+          students: (prev[hourEdit.courseId]?.students || []).map((s) =>
+            s.id === hourEdit.record.id ? { ...s, ...updated } : s),
+        },
+      }));
+      message.success('课时已更新');
+      setHourEdit(null);
+    } catch (e) { message.error(e.message); }
+    finally { setHourSaving(false); }
+  };
+
   const columns = [
     { title: '课程', dataIndex: 'title', key: 'title' },
     { title: '分类', dataIndex: 'category', key: 'category' },
@@ -110,8 +142,18 @@ export default function Courses({ user }) {
     const studentCols = [
       { title: '学员', dataIndex: 'name' },
       { title: '手机号', dataIndex: 'phone', render: (v) => v || '-' },
-      { title: '预约次数', dataIndex: 'bookings' },
-      { title: '已完成课时', dataIndex: 'completed_hours', render: (v) => `${Number(v || 0).toFixed(1)} h` },
+      { title: '预约次数', dataIndex: 'bookings', render: (v) => Number(v || 0) },
+      { title: '总课时', dataIndex: 'total_hours', render: (v) => `${Number(v || 0)} h` },
+      { title: '已上课时', dataIndex: 'used_hours', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)} h</b> },
+      { title: '剩余课时', dataIndex: 'remaining_hours', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)} h</b> },
+      {
+        title: '操作', key: 'hour_op',
+        render: (_, s) => (
+          <Button size="small" type="link" onClick={(e) => { e.stopPropagation(); openHourEdit(record.id, s); }}>
+            设置课时
+          </Button>
+        ),
+      },
     ];
     return (
       <div className="detail-box">
@@ -193,6 +235,25 @@ export default function Courses({ user }) {
             </Form.Item>
           )}
           {!isAdmin && <Typography.Paragraph type="secondary" style={{ margin: 0 }}>提交后将进入「待审核」，由管理员通过后上架。</Typography.Paragraph>}
+        </Form>
+      </Modal>
+
+      <Modal
+        open={!!hourEdit}
+        title={hourEdit ? `设置课时 · ${hourEdit.record.name || '学员'}` : '设置课时'}
+        okText="保存" cancelText="取消" confirmLoading={hourSaving}
+        onOk={saveHour} onCancel={() => setHourEdit(null)} forceRender
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          总课时由报名时课程默认课时初始化；已上课时在教师打卡该学员所在课次后自动累加，这里可手动修正。单位：小时。
+        </Typography.Paragraph>
+        <Form form={hourForm} layout="vertical" preserve={false}>
+          <Form.Item label="总课时" name="total_hours" rules={[{ required: true, message: '请输入总课时' }]}>
+            <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} addonAfter="h" />
+          </Form.Item>
+          <Form.Item label="已上课时" name="used_hours" rules={[{ required: true, message: '请输入已上课时' }]}>
+            <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} addonAfter="h" />
+          </Form.Item>
         </Form>
       </Modal>
     </>

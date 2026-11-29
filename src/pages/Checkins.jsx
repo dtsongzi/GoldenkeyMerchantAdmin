@@ -88,7 +88,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        展示教师已安排的课程（只读）；仅「当天」且状态正常的课程显示打卡按钮。
+        展示教师已安排的课程（只读）；仅「当天」、状态正常且已指定学员的课程显示打卡按钮，打卡后自动累加学员已上课时。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
