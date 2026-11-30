@@ -290,12 +290,7 @@ export default function Schedule({ user }) {
         setBusy(false);
         return;
       } finally { setBusy(false); }
-      // 快照已落库，本地暂存失效
-      try {
-        localStorage.removeItem(snapshotKeyOf(activeSemesterId, myTeacherId));
-        localStorage.removeItem(legacyKeyOf(activeSemesterId, myTeacherId));
-      } catch { /* 忽略 */ }
-      setSnapshots([]);
+      // 快照写库后仍保留在本地，方便后续再次载入
     }
     sessionRef.current = null;
     setChanges(0);
@@ -338,12 +333,6 @@ export default function Schedule({ user }) {
 
   // ---------- 本地暂存快照（按学期 + 教师） ----------
   const currentSnapshotKey = () => snapshotKeyOf(activeSemesterId, myTeacherId);
-  const currentKeys = () => [currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId)];
-  const clearSnapshotStorage = () => {
-    currentKeys().forEach((k) => { try { localStorage.removeItem(k); } catch { /* 忽略 */ } });
-    setSnapshots([]);
-    setSnapshotListOpen(false);
-  };
 
   // 一键重置：与小程序同一弹窗逻辑，确认后服务端即时删课，本地直接回到已保存状态
   const openReset = () => {
@@ -364,13 +353,13 @@ export default function Schedule({ user }) {
         from, to,
         teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
       });
-      // 重置即已保存：清掉编辑会话与本地快照，刷新后保持只读已保存态
+      // 重置即已保存：退出编辑态；本地快照按「只要有就保留」不清
       sessionRef.current = null;
       setChanges(0);
       setEditing(false);
       setEditor(null);
       setPendingNew(null);
-      clearSnapshotStorage();
+      setSnapshotListOpen(false);
       setResetModal(false);
       await load();
       message.success(`已重置 ${from} ~ ${to} 的课表`);
@@ -856,18 +845,6 @@ export default function Schedule({ user }) {
         </div>
       )}
 
-      {/* 本地快照提示条：当前学期存有快照时出现，点「载入快照」打开列表选择 */}
-      {snapshots.length > 0 && canEdit && (
-        <div className="sc-snapshot-bar sc-noprint">
-          <span className="sc-snapshot-text">
-            <b>检测到本地快照</b>
-            <span>{snapshots.length} / {SNAPSHOT_LIMIT} 份 · 最新 {snapshots[0].savedAt || ''} · 点「载入快照」选择</span>
-          </span>
-          <Button size="small" type="primary" onClick={openSnapshotList}
-            title="无需先点「编辑课表」，选中快照后自动进入编辑态；点「完成编辑」才会写库">载入快照</Button>
-        </div>
-      )}
-
       {/* 工具栏 */}
       <div className="sc-toolbar sc-noprint">
         <Space size={4}>
@@ -904,29 +881,41 @@ export default function Schedule({ user }) {
           {/* 非当前学期：编辑入口完全不展示，课表只读 */}
           {canEdit && activeSem?.is_current === 1 && (
             <div className="sc-edit-group">
-              {!editing ? (
-                <Button type="primary" icon={<EditOutlined />} onClick={enterEdit} disabled={busy}>
-                  编辑课表
-                </Button>
-              ) : (
-                <>
-                  <Button icon={<CloseOutlined />} onClick={cancelEdit} disabled={busy}
-                    title={changes ? `撤销本次 ${changes} 处改动，回到进入编辑前的状态` : '退出编辑，不保留改动'}>
-                    撤销改动
+              <div className="sc-edit-buttons">
+                {!editing ? (
+                  <Button type="primary" icon={<EditOutlined />} onClick={enterEdit} disabled={busy}>
+                    编辑课表
                   </Button>
-                  <Button icon={<SaveOutlined />} onClick={saveSnapshot} disabled={busy}
-                    title="把当前改动暂存到本机浏览器，按学期保存，不写库">
-                    存为快照
-                  </Button>
-                  <Button type="primary" icon={<CheckOutlined />} onClick={finishEdit} disabled={busy}
-                    title="保留本次编辑的全部改动并退出编辑">
-                    完成编辑
-                  </Button>
-                  <Button danger icon={<ReloadOutlined />} onClick={openReset} disabled={busy}
-                    title="删除本学期或指定日期范围内的全部课程，重置后直接进入已保存状态">
-                    一键重置
-                  </Button>
-                </>
+                ) : (
+                  <>
+                    <Button icon={<CloseOutlined />} onClick={cancelEdit} disabled={busy}
+                      title={changes ? `撤销本次 ${changes} 处改动，回到进入编辑前的状态` : '退出编辑，不保留改动'}>
+                      撤销改动
+                    </Button>
+                    <Button icon={<SaveOutlined />} onClick={saveSnapshot} disabled={busy}
+                      title="把当前课表暂存到本机浏览器，按学期保存，不写库">
+                      存为快照
+                    </Button>
+                    <Button type="primary" icon={<CheckOutlined />} onClick={finishEdit} disabled={busy}
+                      title="保留本次编辑的全部改动并退出编辑">
+                      完成编辑
+                    </Button>
+                    <Button danger icon={<ReloadOutlined />} onClick={openReset} disabled={busy}
+                      title="删除本学期或指定日期范围内的全部课程，重置后直接进入已保存状态">
+                      一键重置
+                    </Button>
+                  </>
+                )}
+              </div>
+              {/* 快照提示只在编辑态出现，位于编辑按钮组下方新起一行 */}
+              {editing && snapshots.length > 0 && (
+                <div className="sc-snapshot-bar sc-noprint">
+                  <span className="sc-snapshot-text">
+                    <b>本地快照</b>
+                    <span>{snapshots.length} / {SNAPSHOT_LIMIT} 份 · 最新 {snapshots[0].savedAt || ''}</span>
+                  </span>
+                  <Button size="small" type="primary" onClick={openSnapshotList}>载入快照</Button>
+                </div>
               )}
             </div>
           )}

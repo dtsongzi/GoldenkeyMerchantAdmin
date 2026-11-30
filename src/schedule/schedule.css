@@ -59,7 +59,7 @@
 .sc-snapshot-bar {
   display: flex; align-items: center; gap: 8px; background: #fbf7e8;
   border: 1px solid #e6d9a8; color: #6f6320; border-radius: 10px;
-  padding: 8px 14px; margin-bottom: 10px; font-size: 13px;
+  padding: 6px 10px; font-size: 13px;
 }
 .sc-snapshot-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sc-snapshot-text b { color: #7a6a20; }
@@ -86,10 +86,11 @@
 /* 课表设置右侧：编辑课表 / 取消编辑 / 完成编辑 独立小组 */
 .sc-toolbar-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .sc-edit-group {
-  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  position: relative; display: inline-flex; flex-direction: column; align-items: stretch; gap: 6px;
   padding: 5px 8px 5px 10px; border: 1px solid var(--sc-border); border-radius: 10px;
   background: #f4f3ee;
 }
+.sc-edit-buttons { display: inline-flex; align-items: center; gap: 6px; }
 .sc-edit-group::before {
   content: ''; position: absolute; left: -7px; top: 7px; bottom: 7px;
   width: 1px; background: var(--sc-border);
