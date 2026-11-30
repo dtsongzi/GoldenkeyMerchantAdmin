@@ -162,6 +162,8 @@ export const api = {
   deleteLessons: (ids) => request('/admin/lessons/restore', {
     method: 'POST', body: JSON.stringify({ ids, lessons: [] }),
   }),
+  // 一键重置：按学期或日期范围清空课程（服务端即时生效，不需要再走完成编辑）
+  resetLessons: (body) => request('/admin/lessons/reset', { method: 'POST', body: JSON.stringify(body) }),
   exportLessons: async (query = {}) => {
     const token = localStorage.getItem('gk_token');
     const res = await fetch(`${BASE}/admin/lessons/export${qs(query)}`, {

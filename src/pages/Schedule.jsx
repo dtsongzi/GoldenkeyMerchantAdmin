@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import {
   LeftOutlined, RightOutlined, EditOutlined, CheckOutlined, CloseOutlined,
-  DownloadOutlined, PrinterOutlined, SettingOutlined, SaveOutlined,
+  DownloadOutlined, PrinterOutlined, SettingOutlined, SaveOutlined, ReloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
@@ -103,6 +103,10 @@ export default function Schedule({ user }) {
   // 拖拽新建的草稿：弹窗期间在画布上画轮廓；被覆盖的旧课直接从课表移除
   const [pendingNew, setPendingNew] = useState(null);
   const [settingsModal, setSettingsModal] = useState(false);
+  // 一键重置：本学期 / 自定义日期范围，确认后直接写库并退出编辑
+  const [resetModal, setResetModal] = useState(false);
+  const [resetMode, setResetMode] = useState('semester');
+  const [resetRange, setResetRange] = useState(null);
   const [ctx, setCtx] = useState(null);
   // 本次编辑会话：进入编辑时存一份快照，取消编辑可整体回滚
   const [changes, setChanges] = useState(0);
@@ -292,6 +296,41 @@ export default function Schedule({ user }) {
 
   // ---------- 本地暂存草稿（按学期 + 教师） ----------
   const currentDraftKey = () => draftKeyOf(activeSemesterId, myTeacherId);
+
+  // 一键重置：与小程序同一弹窗逻辑，确认后服务端即时删课，本地直接回到已保存状态
+  const openReset = () => {
+    setResetMode('semester');
+    setResetRange([dayjs(activeSem?.start_date || rangeFrom), dayjs(activeSem?.end_date || rangeTo)]);
+    setResetModal(true);
+  };
+  const doReset = async () => {
+    const bySemester = resetMode === 'semester';
+    const from = bySemester ? activeSem?.start_date : resetRange?.[0]?.format('YYYY-MM-DD');
+    const to = bySemester ? activeSem?.end_date : resetRange?.[1]?.format('YYYY-MM-DD');
+    if (!from || !to) { message.warning('请选择重置范围'); return; }
+    if (from > to) { message.warning('开始日期不能晚于结束日期'); return; }
+    setBusy(true);
+    try {
+      await api.resetLessons({
+        semesterId: bySemester ? activeSemesterId : undefined,
+        from, to,
+        teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
+      });
+      // 重置即已保存：清掉编辑会话与本地草稿，刷新后保持只读已保存态
+      sessionRef.current = null;
+      setChanges(0);
+      setEditing(false);
+      setEditor(null);
+      setPendingNew(null);
+      try { localStorage.removeItem(currentDraftKey()); } catch { /* 忽略 */ }
+      setStashed(null);
+      setResetModal(false);
+      await load();
+      message.success(`已重置 ${from} ~ ${to} 的课表`);
+    } catch (e) {
+      message.error('重置失败：' + e.message);
+    } finally { setBusy(false); }
+  };
 
   const stashDraft = () => {
     if (!activeSemesterId) { message.warning('请先选择学期'); return; }
@@ -788,6 +827,10 @@ export default function Schedule({ user }) {
                     title="保留本次编辑的全部改动并退出编辑">
                     完成编辑
                   </Button>
+                  <Button danger icon={<ReloadOutlined />} onClick={openReset} disabled={busy}
+                    title="删除本学期或指定日期范围内的全部课程，重置后直接进入已保存状态">
+                    一键重置
+                  </Button>
                 </>
               )}
             </div>
@@ -833,6 +876,28 @@ export default function Schedule({ user }) {
       )}
 
       {/* 课表设置：时间范围 / 布局 / 显示项 */}
+      {/* 一键重置：与小程序一致——本学期 / 自定义日期范围，确认后立即写库并退出编辑 */}
+      <Modal open={resetModal} title="一键重置课表" width={520}
+        okText="确认重置" okButtonProps={{ danger: true, loading: busy }} cancelText="取消"
+        onCancel={() => setResetModal(false)} onOk={doReset}>
+        <div className="sc-reset-tip">
+          将删除所选范围内的全部课程（含已预约），重置后立即生效且不可撤销；完成后课表直接进入已保存状态。
+        </div>
+        <Segmented block value={resetMode} onChange={setResetMode}
+          options={[
+            { label: '重置本学期课表', value: 'semester' },
+            { label: '按日期范围重置', value: 'range' },
+          ]} />
+        {resetMode === 'semester' ? (
+          <div className="sc-reset-range">
+            {activeSem ? `${activeSem.name}（${activeSem.start_date} ~ ${activeSem.end_date}）` : '请先选择学期'}
+          </div>
+        ) : (
+          <DatePicker.RangePicker className="sc-reset-picker" value={resetRange}
+            onChange={(v) => setResetRange(v)} allowClear={false} style={{ width: '100%' }} />
+        )}
+      </Modal>
+
       <Modal open={settingsModal} title="课表设置" width={560} okText="保存设置" cancelText="取消"
         onCancel={() => setSettingsModal(false)}
         onOk={() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); setSettingsModal(false); message.success('设置已保存'); }}>

@@ -312,6 +312,15 @@
 .sc-toggle { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
 .sc-toggle > label { line-height: 1.35; }
 
+/* 一键重置弹窗 */
+.sc-reset-tip {
+  margin-bottom: 14px; padding: 9px 12px; border-radius: 8px;
+  background: #fbf1ee; border: 1px solid #ecd5cf;
+  color: #8d554e; font-size: 12px; line-height: 1.7;
+}
+.sc-reset-range { margin-top: 12px; font-size: 13px; color: var(--sc-accent-dark); line-height: 1.6; }
+.sc-reset-picker { margin-top: 12px; }
+
 /* ---------- 打印 ---------- */
 .sc-print-head { display: none; }
 @media print {
