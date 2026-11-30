@@ -1,4 +1,4 @@
-// 排课管理：常量、时间工具、冲突检测、布局与配色
+// 排课管理：常量、时间工具、布局与配色
 export const HOUR_PX = 48;              // 每小时高度，半小时刻度 24px
 export const SNAP_HOUR = 0.5;           // 30 分钟网格
 export const TIME_W = 62;
@@ -16,9 +16,7 @@ export const DEFAULT_SETTINGS = {
   showRuler: true,        // 右侧第二条时间刻度
   dense: false,           // 紧凑课块：隐藏学生名单与底部时间行
   // 显示类
-  showConflicts: true,    // 冲突课块高亮
   showBadges: true,       // 循环系列 / 课程状态标记
-  showConflictBar: true,  // 顶部冲突汇总条
 };
 
 export const WEEK_OPTIONS = [
@@ -86,159 +84,10 @@ export function snapHour(v, settings) {
 export function disabledHoursBefore(h) { return Array.from({ length: h }, (_, i) => i); }
 export function disabledHoursAfter(h) { return Array.from({ length: 24 - h }, (_, i) => h + i); }
 
-// ---------- 冲突 ----------
+// 时段是否重叠（用于「最新改动覆盖同教师旧课」）
 export function timeOverlap(a, b) {
   const [as, ae] = timesOf(a), [bs, be] = timesOf(b);
   return as < be && bs < ae;
-}
-const overlap = timeOverlap;
-export function conflictKind(a, b) {
-  if (a.slot_date !== b.slot_date || !overlap(a, b)) return null;
-  const sameTeacher = a.teacher_id != null && String(a.teacher_id) === String(b.teacher_id);
-  const sameRoom = a.classroom_id != null && String(a.classroom_id) === String(b.classroom_id);
-  if (sameTeacher && sameRoom) return 'both';
-  if (sameTeacher) return 'teacher';
-  if (sameRoom) return 'room';
-  return null;
-}
-export function conflictLabel(k) {
-  return k === 'teacher' ? '教师时间冲突' : k === 'room' ? '教室时间冲突' : '教师与教室均冲突';
-}
-
-// 返回 Map<lessonId, [{kind, with}]>；学生冲突单独作为弱提示
-export function buildConflictMap(lessons) {
-  const map = new Map();
-  const byDate = new Map();
-  lessons.forEach((l) => {
-    if (!byDate.has(l.slot_date)) byDate.set(l.slot_date, []);
-    byDate.get(l.slot_date).push(l);
-  });
-  const add = (id, info) => {
-    if (!map.has(id)) map.set(id, []);
-    map.get(id).push(info);
-  };
-  byDate.forEach((list) => {
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        const kind = conflictKind(list[i], list[j]);
-        if (!kind) continue;
-        add(list[i].id, { kind, with: list[j] });
-        add(list[j].id, { kind, with: list[i] });
-      }
-    }
-  });
-  return map;
-}
-
-// ---------- 冲突域 ----------
-// 判定键只有一个：**日期 + 时间重叠 + (同一教师 或 同一教室)**。
-// 课程名 / 课程 id 完全不参与——同一教师在同一时段不管上哪门课，都只能有一节课。
-// 同一天里互相连通的冲突合并成「一个冲突域」，界面按域提示，避免同一处冲突被重复数成多节课。
-export function conflictDomains(lessons) {
-  const list = Array.isArray(lessons) ? lessons : [];
-  if (list.length < 2) return [];
-
-  const parent = new Map();
-  const find = (x) => {
-    let r = x;
-    while (parent.get(r) !== r) r = parent.get(r);
-    while (parent.get(x) !== r) { const n = parent.get(x); parent.set(x, r); x = n; }
-    return r;
-  };
-  const union = (a, b) => {
-    const ra = find(a), rb = find(b);
-    if (ra !== rb) parent.set(ra, rb);
-  };
-  list.forEach((l) => parent.set(l.id, l.id));
-
-  const byDate = new Map();
-  list.forEach((l) => {
-    if (!byDate.has(l.slot_date)) byDate.set(l.slot_date, []);
-    byDate.get(l.slot_date).push(l);
-  });
-  byDate.forEach((group) => {
-    for (let i = 0; i < group.length; i++) {
-      for (let j = i + 1; j < group.length; j++) {
-        if (conflictKind(group[i], group[j])) union(group[i].id, group[j].id);
-      }
-    }
-  });
-
-  const comps = new Map();
-  list.forEach((l) => {
-    const root = find(l.id);
-    if (!comps.has(root)) comps.set(root, []);
-    comps.get(root).push(l);
-  });
-
-  const out = [];
-  comps.forEach((items) => {
-    if (items.length < 2) return;
-    const teacherIds = [...new Set(items.map((i) => i.teacher_id).filter((v) => v != null).map(String))];
-    const roomIds = [...new Set(items.map((i) => i.classroom_id).filter((v) => v != null).map(String))];
-    const starts = items.map((i) => parseTime(i.start_time));
-    const ends = items.map((i) => parseTime(i.end_time));
-    const byTeacher = teacherIds.length === 1;
-    out.push({
-      key: items.map((i) => i.id).sort((a, b) => a - b).join('-'),
-      date: items[0].slot_date,
-      start: Math.min(...starts),
-      end: Math.max(...ends),
-      teacherId: byTeacher ? teacherIds[0] : null,
-      teacherName: [...new Set(items.map((i) => i.teacher_name).filter(Boolean))].join('、'),
-      roomName: [...new Set(items.map((i) => i.classroom_name).filter(Boolean))].join('、'),
-      reason: byTeacher ? '同一位教师同一时段安排了多节课' : '教室在同一时段被多节课占用',
-      count: items.length,
-      lessons: [...items].sort((a, b) => parseTime(a.start_time) - parseTime(b.start_time) || a.id - b.id),
-    });
-  });
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
-}
-
-// 学生同一时段多课：仅提示，不做强约束
-export function buildStudentHints(lessons) {
-  const map = new Map();
-  const byDate = new Map();
-  lessons.forEach((l) => {
-    if (!byDate.has(l.slot_date)) byDate.set(l.slot_date, []);
-    byDate.get(l.slot_date).push(l);
-  });
-  byDate.forEach((list) => {
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        if (!overlap(list[i], list[j])) continue;
-        const names = (list[j].students || []).map((s) => s.name);
-        const shared = (list[i].students || []).filter((s) => names.includes(s.name)).map((s) => s.name);
-        shared.forEach((n) => {
-          const key = list[i].id;
-          if (!map.has(key)) map.set(key, new Set());
-          map.get(key).add(`${n} 同时段另有课程`);
-          if (!map.has(list[j].id)) map.set(list[j].id, new Set());
-          map.get(list[j].id).add(`${n} 同时段另有课程`);
-        });
-      }
-    }
-  });
-  return map;
-}
-
-// 拖拽落位前的单条冲突检测
-export function hasConflict(candidate, lessons, excludeId) {
-  return lessons.some((l) => l.id !== excludeId && conflictKind(candidate, l));
-}
-
-// 按「排课教师」归属把冲突分为两类：
-//  - self：与本人（同一 teacher_id）时段重叠 → 可直接覆盖（删除旧课、生成/移动新课）
-//  - other：与其他教师冲突（教室被占/与其他教师时间重叠）→ 仅提示，不可覆盖
-// teacherId 为本次排课的归属教师；excludeId 用于编辑/移动时排除自身
-export function conflictGroups(candidate, lessons, excludeId, teacherId) {
-  // 防御：调用方可能传入尚未加载的 undefined，退化为空数组而非抛错
-  const list = Array.isArray(lessons) ? lessons : [];
-  const hits = list.filter((l) => l.id !== excludeId && conflictKind(candidate, l));
-  const tid = teacherId == null ? null : String(teacherId);
-  const self = hits.filter((l) => (l.teacher_id == null ? null : String(l.teacher_id)) === tid);
-  const other = hits.filter((l) => (l.teacher_id == null ? null : String(l.teacher_id)) !== tid);
-  return { self, other, any: hits.length > 0 };
 }
 
 // ---------- 布局 ----------

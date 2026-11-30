@@ -55,14 +55,6 @@
 .sc-quick-note { font-size: 12px; color: var(--sc-muted); }
 .sc-template .sc-quick-fields { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 
-/* ---------- 冲突提示条 ---------- */
-.sc-alert {
-  display: flex; align-items: center; gap: 8px; background: #fbf1ee;
-  border: 1px solid #ecd9d3; color: #8d554e; border-radius: 10px;
-  padding: 8px 14px; margin-bottom: 10px; font-size: 13px;
-}
-.sc-alert b { color: var(--sc-warn); }
-
 /* 本地暂存草稿提示条 */
 .sc-stash-bar {
   display: flex; align-items: center; gap: 8px; background: #fbf7e8;
@@ -182,10 +174,7 @@
 /* 只读态课块仍可点击查看课程详情 */
 .sc-scroll.readonly .sc-block { cursor: pointer; }
 .sc-block:hover { z-index: 12; box-shadow: 0 4px 14px rgba(60, 52, 38, .16); filter: saturate(1.12); }
-.sc-block.conflict { box-shadow: inset 0 0 0 2px #c4786f, 0 1px 3px rgba(60, 52, 38, .08); }
 .sc-block.sc-dragging { pointer-events: none; opacity: .82; z-index: 40; box-shadow: 0 10px 24px rgba(60, 52, 38, .24); }
-.sc-block.sc-drag-conflict { outline: 2px solid #c4786f; outline-offset: 1px; }
-.sc-block.sc-drag-self { outline: 2px dashed #c99a5b; outline-offset: 1px; }
 .sc-block.sc-resizing { z-index: 20; opacity: .9; }
 .sc-block-title { font-weight: 700; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-block-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .88; margin-top: 1px; }
@@ -199,7 +188,6 @@
 .sc-badges { display: inline-flex; gap: 4px; flex-shrink: 0; }
 .sc-badge { font-style: normal; font-size: 9px; padding: 0 3px; border-radius: 4px; background: rgba(255,255,255,.65); }
 .sc-badge.series { color: #63796f; }
-.sc-badge.warn { color: #a8574f; }
 .sc-handle { position: absolute; left: 0; right: 0; height: 7px; cursor: ns-resize; z-index: 4; touch-action: none; }
 .sc-handle.top { top: 0; }
 .sc-handle.bottom { bottom: 0; }
@@ -211,10 +199,7 @@
   border-radius: 6px; font-size: 10px; text-align: center; line-height: 14px;
 }
 .sc-sel { background: rgba(127, 147, 138, .22); border: 1px dashed var(--sc-accent-dark); color: var(--sc-accent-dark); }
-.sc-sel.warn { background: rgba(196, 120, 111, .2); border-color: var(--sc-warn); color: #8d554e; }
 .sc-drop-preview { background: rgba(127, 147, 138, .16); border: 1px dashed var(--sc-accent-dark); color: var(--sc-accent-dark); }
-.sc-drop-preview.conflict { background: rgba(196, 120, 111, .18); border-color: var(--sc-warn); color: #8d554e; }
-.sc-drop-preview.self { background: rgba(201, 154, 91, .18); border-color: #c99a5b; color: #8a6549; }
 
 /* 课块右上角：直接删除（编辑态，无二次确认，本次编辑内可用「取消编辑」回滚） */
 .sc-block-del {
@@ -226,17 +211,9 @@
 }
 .sc-block:hover .sc-block-del { opacity: 1; }
 .sc-block-del:hover { background: #b96c63; color: #fff; opacity: 1; }
-.sc-block.pending-remove .sc-block-del { display: none; }
 
-/* 拖拽新建：与新课冲突的旧课在提交保存前先置灰（待移除） */
-.sc-block.pending-remove { filter: grayscale(1); opacity: .4; border-style: dashed; }
-.sc-block.pending-remove:hover { filter: grayscale(1); opacity: .55; }
-.sc-pending-tag {
-  position: absolute; top: 2px; right: 4px; z-index: 3;
-  font-style: normal; font-size: 9px; line-height: 14px; white-space: nowrap;
-  padding: 0 4px; border-radius: 4px;
-  color: #8a6a58; background: rgba(255,255,255,.88); border: 1px solid #d9c8b8;
-}
+/* 最新改动覆盖的旧课：在改动预览期直接从课表移除；取消预览 / 撤销改动后恢复 */
+.sc-block.sc-replaced { display: none; }
 
 /* 新建弹窗打开期间：画布上保留课程区域轮廓 */
 .sc-draft-outline {
@@ -288,23 +265,6 @@
 }
 .sc-draft-close:hover { background: var(--sc-warn); color: #fff; }
 
-/* 新建弹窗内的替换提示 */
-.sc-draft-alerts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
-.sc-replace-tip {
-  margin: 0; padding: 9px 12px; border-radius: 8px;
-  background: #fbf4ec; border: 1px solid #e7d6c4;
-  color: #8a6549; font-size: 12px; line-height: 1.65;
-}
-.sc-replace-tip b { color: #a05b4d; }
-/* 教室被占：与教师无关，必须换教室或改时间 */
-.sc-room-clash {
-  padding: 9px 12px; border-radius: 8px;
-  background: #fbf1ee; border: 1px solid #ecd5cf;
-  color: #8d554e; font-size: 12px; line-height: 1.65;
-}
-.sc-room-clash b { color: #a8544b; }
-.sc-room-clash-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-
 /* ---------- hover 浮窗 ---------- */
 .sc-hover-float {
   position: fixed; z-index: 200; width: 268px; pointer-events: none;
@@ -314,8 +274,6 @@
 .sc-hover-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
 .sc-hover-row { display: flex; gap: 8px; line-height: 1.7; color: #5b554a; }
 .sc-hover-row span { flex-shrink: 0; width: 34px; color: var(--sc-muted); }
-.sc-hover-alert { color: #a8574f; background: #fbf1ee; border-radius: 5px; padding: 3px 6px; margin-top: 5px; line-height: 1.5; }
-.sc-hover-hint { color: #a8843a; font-size: 11px; margin-top: 3px; }
 .sc-hover-tip { color: var(--sc-muted); font-size: 10px; border-top: 1px dashed var(--sc-border); margin-top: 7px; padding-top: 6px; }
 
 /* ---------- 右键菜单 ---------- */
@@ -345,11 +303,6 @@
 .sc-form-tip { margin: 10px 0 0 !important; font-size: 11px !important; }
 .sc-confirm-list p { margin: 0 0 8px; }
 .sc-confirm-list > div { font-size: 12px; line-height: 1.8; color: #6b6256; }
-.sc-conflict-table { max-height: 300px; overflow: auto; border: 1px solid var(--sc-border); border-radius: 8px; }
-.sc-conflict-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #f1eee7; font-size: 12px; flex-wrap: wrap; }
-.sc-conflict-row:last-child { border-bottom: none; }
-.sc-conflict-row > span:last-child { color: #6f685c; }
-.sc-room-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #f1eee7; font-size: 13px; }
 .sc-settings .sc-hint { line-height: 1.6; }
 /* 设置弹窗：分组标题 + 开关行（标签左、开关右，不拉满宽度） */
 .sc-settings-group {

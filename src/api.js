@@ -147,13 +147,12 @@ export const api = {
   createScheduleBlock: (body) => request('/admin/schedule', { method: 'POST', body: JSON.stringify(body) }),
   quickSchedule: (body) => request('/admin/quick-schedule', { method: 'POST', body: JSON.stringify(body) }),
 
-  // 排课管理：课程实例（独立于可约时段，支持学生/备注/状态/循环系列/冲突预检）
+  // 排课管理：课程实例（独立于可约时段，支持学生/备注/状态/循环系列）
   lessons: (query = {}) => request('/admin/lessons' + qs(query)),
   createLesson: (body) => request('/admin/lessons', { method: 'POST', body: JSON.stringify(body) }),
   updateLesson: (id, body) => request(`/admin/lessons/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLesson: (id) => request(`/admin/lessons/${id}`, { method: 'DELETE' }),
   duplicateLesson: (id) => request(`/admin/lessons/${id}/duplicate`, { method: 'POST' }),
-  lessonConflicts: (body) => request('/admin/lessons/conflicts', { method: 'POST', body: JSON.stringify(body) }),
   updateLessonSeries: (seriesId, body) =>
     request(`/admin/lessons/series/${encodeURIComponent(seriesId)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLessonSeries: (seriesId) =>

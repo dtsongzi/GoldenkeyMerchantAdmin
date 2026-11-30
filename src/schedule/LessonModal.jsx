@@ -53,7 +53,7 @@ function initialForm(lesson, initial, meta) {
   }
 
 export default function LessonModal({
-  open, lesson, initial, meta, seriesCount = 0, busy, replaceCount = 0, draftClash, onFormChange,
+  open, lesson, initial, meta, seriesCount = 0, busy, onFormChange,
   onCancel, onSubmit, onDelete, onDeleteSeries, readOnly = false,
 }) {
   const [f, setF] = useState(() => initialForm(lesson, initial, meta));
@@ -74,9 +74,6 @@ export default function LessonModal({
   const teacherOptions = (meta.teachers || []).map((t) => ({ value: t.id, label: t.name }));
   const roomOptions = (meta.classrooms || []).filter((r) => r.status !== 0).map((r) => ({ value: r.id, label: r.name }));
   const memberOptions = (meta.members || []).map((m) => ({ value: m.id, label: m.name }));
-  const teacherName = (meta.teachers || []).find((t) => String(t.id) === String(f.teacher_id))?.name
-    || (meta.isAdmin ? '该教师' : '本人');
-
   const submit = () => {
     if (!f.title?.trim()) return setErr('请填写课程名称');
     if (!f.teacher_id) return setErr('请选择上课教师');
@@ -144,38 +141,6 @@ export default function LessonModal({
           当前为只读查看模式，点击课表工具栏「编辑课表」后可修改课程。
         </Typography.Paragraph>
       )}
-      {!readOnly && !lesson && (replaceCount > 0 || draftClash?.roomText) && (
-        <div className="sc-draft-alerts">
-          {replaceCount > 0 && (
-            <div className="sc-replace-tip">
-              该时段有 <b>{replaceCount}</b> 节<b>同一教师（{teacherName}）</b>的课程时间重叠，课表上已置灰预览；
-              点「创建课程」会<b>先移除这 {replaceCount} 节再新建</b>，点「取消」则不做任何改动。
-            </div>
-          )}
-          {draftClash?.roomText && (
-            <div className="sc-room-clash">
-              <div>
-                <b>教室冲突</b>：{draftClash.roomText}（与教师无关，是这间教室被占了）。
-              </div>
-              <div className="sc-room-clash-act">
-                {draftClash.freeRoom ? (
-                  <>
-                    <span>该时段空闲：<b>{draftClash.freeRoom.name}</b></span>
-                    <Button size="small" type="primary" ghost
-                      onClick={() => set({ classroom_id: draftClash.freeRoom.id })}>
-                      改用「{draftClash.freeRoom.name}」
-                    </Button>
-                  </>
-                ) : <span>该时段没有其他空闲教室，请调整时间或清空教室。</span>}
-                {f.classroom_id != null && (
-                  <Button size="small" type="link" onClick={() => set({ classroom_id: undefined })}>清空教室</Button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {isSeries && !readOnly && (
         <div className="sc-scope">
           <span className="sc-scope-label">应用范围</span>
@@ -291,8 +256,7 @@ export default function LessonModal({
       {err && <div className="sc-form-error">{err}</div>}
       {!readOnly && (
         <Typography.Paragraph type="secondary" className="sc-form-tip">
-          规则：同一位教师的时段重叠可以直接覆盖（旧课会被替换）；<b>教室</b>同一时段只能排一节课，
-          教室被其他教师占用时需换教室或改时间，无法覆盖。学生允许同时段多课，仅作提示。
+          规则：同一位教师的时段重叠以<b>最新改动为准</b>，旧课会被替换。
         </Typography.Paragraph>
       )}
     </Modal>

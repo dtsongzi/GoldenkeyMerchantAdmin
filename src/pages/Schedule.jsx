@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button, Select, Space, Tag, Typography, Modal, Input,
-  DatePicker, Segmented, Switch, InputNumber, Empty, App as AntApp, Tooltip,
+  DatePicker, Segmented, Switch, App as AntApp, Tooltip,
 } from 'antd';
 import {
   LeftOutlined, RightOutlined, EditOutlined, CheckOutlined, CloseOutlined,
@@ -11,8 +11,7 @@ import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
 import {
   DEFAULT_SETTINGS, REPEAT_OPTIONS, repeatLabel,
-  fmt, addDays, parseLocal, parseTime, toTimeStr, timeOverlap, hhmm,
-  buildConflictMap, buildStudentHints, weekOf, conflictGroups, conflictDomains,
+  fmt, addDays, parseLocal, toTimeStr, timeOverlap,
 } from '../schedule/utils.js';
 import ScheduleCanvas from '../schedule/ScheduleCanvas.jsx';
 import LessonModal from '../schedule/LessonModal.jsx';
@@ -101,9 +100,8 @@ export default function Schedule({ user }) {
   const [editorKey, setEditorKey] = useState(0);
   // 本地暂存草稿：切学期/加载后检测当前学期是否已有草稿，供顶部提示条展示
   const [stashed, setStashed] = useState(null);
-  // 拖拽新建的草稿：弹窗期间在画布上画轮廓，并置灰「保存后会被替换」的冲突课
+  // 拖拽新建的草稿：弹窗期间在画布上画轮廓；被覆盖的旧课直接从课表移除
   const [pendingNew, setPendingNew] = useState(null);
-  const [conflictModal, setConflictModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [ctx, setCtx] = useState(null);
   // 本次编辑会话：进入编辑时存一份快照，取消编辑可整体回滚
@@ -143,7 +141,7 @@ export default function Schedule({ user }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // 不传筛选条件：拉取窗口内全量，冲突检测才准确；筛选只在前端做展示过滤
+      // 不传筛选条件：拉取窗口内全量，覆盖计算才准确；筛选只在前端做展示过滤
       const rows = await api.lessons({ from: rangeFrom, to: rangeTo });
       setLessons(rows || []);
       return rows || [];
@@ -215,19 +213,12 @@ export default function Schedule({ user }) {
     return () => { window.removeEventListener('click', close); window.removeEventListener('resize', close); };
   }, []);
 
-  const conflicts = useMemo(() => buildConflictMap(lessons), [lessons]);
-  const studentHints = useMemo(() => buildStudentHints(lessons), [lessons]);
   const displayLessons = useMemo(() => lessons.filter((l) => {
     if (filter.teacherId && String(l.teacher_id) !== String(filter.teacherId)) return false;
     if (filter.classroomId && String(l.classroom_id) !== String(filter.classroomId)) return false;
     if (filter.studentId && !(l.students || []).some((s) => String(s.id) === String(filter.studentId))) return false;
     return true;
   }), [lessons, filter]);
-  // 冲突域：同一教师（或同一教室）+ 同一时段为一处冲突；课程名不参与判定
-  const domains = useMemo(() => conflictDomains(displayLessons), [displayLessons]);
-  const conflictCount = domains.length;
-  const conflictRows = domains;
-
   // ---------- 编辑会话（进入编辑存快照 → 取消编辑整体回滚 / 完成编辑保留） ----------
   const snapshotAll = () => lessonsRef.current.map((r) => ({
     ...r, studentIds: (r.students || []).map((s) => s.id),
@@ -270,11 +261,14 @@ export default function Schedule({ user }) {
   };
   const cancelEdit = () => {
     const n = sessionRef.current?.changes || 0;
+    const stashLoaded = !!sessionRef.current?.stashLoaded;
     const exit = () => { sessionRef.current = null; setChanges(0); setEditing(false); };
-    if (!n) { exit(); return; }
+    if (!n && !stashLoaded) { exit(); return; }
     modal.confirm({
       title: '放弃本次编辑？',
-      content: `本次编辑共 ${n} 处改动。取消后课表将回到进入编辑前的状态：新增的课程会被删除，被修改、被删除的课程会恢复。`,
+      content: stashLoaded
+        ? '当前课表已被本地草稿覆盖。取消后课表将回到进入编辑前的状态，继续？'
+        : `本次编辑共 ${n} 处改动。取消后课表将回到进入编辑前的状态：新增的课程会被删除，被修改、被删除的课程会恢复。`,
       okText: '放弃改动并退出', cancelText: '继续编辑', okButtonProps: { danger: true },
       onOk: async () => {
         const base = sessionRef.current?.base || [];
@@ -327,14 +321,15 @@ export default function Schedule({ user }) {
     const apply = () => {
       // base 保持为当前库状态：载入的快照只是「暂时覆盖」本地视图，
       // 教师点「完成编辑」时才把快照批量写回库（走 restoreLessons）。
+      // 确认载入即清空此前所有改动计数，当前课表完全以草稿快照为准。
       const base = sessionRef.current?.base || snapshotAll();
       sessionRef.current = {
         base,
-        changes: (sessionRef.current?.changes || 0) + 1,
+        changes: 0,
         createdIds: sessionRef.current?.createdIds || [],
         stashLoaded: true,
       };
-      setChanges(sessionRef.current.changes);
+      setChanges(0);
       setLessons(d.lessons.map((l) => ({ ...l, students: Array.isArray(l.students) ? l.students : [] })));
       if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
       setPendingNew(null);
@@ -371,46 +366,31 @@ export default function Schedule({ user }) {
     } finally { setBusy(false); }
   };
 
-  // ---------- 冲突确认 ----------
-  // 分类：self = 与本人（同教师）时段重叠，可直接覆盖；other = 与其他教师冲突，仅提示不可覆盖
-  const classifyConflicts = (candidate, excludeId) => {
-    const tid = candidate.teacher_id;
-    // 注意参数顺序：conflictGroups(候选课, 现有课程数组, 排除 id, 归属教师)
-    return conflictGroups(candidate, lessonsRef.current, excludeId, tid);
-  };
-  const conflictsFor = (candidate) => classifyConflicts(candidate, undefined).self.map((l) => l.id);
+  // ---------- 最新改动为准 ----------
+  // 不再做教师 / 教室冲突预检与拦截：同教师、同日期且时段重叠的旧课，
+  // 就是本次改动要覆盖的对象；改动预览期把它们从课表隐藏，取消预览或撤销改动即恢复。
+  const replaceableIds = (candidate, excludeId, pool = lessonsRef.current) =>
+    (Array.isArray(pool) ? pool : [])
+      .filter((l) => l.id !== excludeId
+        && l.slot_date === candidate.slot_date
+        && String(l.teacher_id) === String(candidate.teacher_id)
+        && timeOverlap(l, candidate))
+      .map((l) => l.id);
 
-  // 「他人冲突」只可能是教室冲突（同教师重叠已归入 self，可直接覆盖），
-  // 所以提示必须点名是哪间教室、被谁占用，而不是笼统说「与其他教师冲突」。
-  const roomLabel = (id) => classrooms.find((c) => String(c.id) === String(id))?.name || '该教室';
-  const roomClashText = (other, candidate) => {
-    const who = [...new Set(other.map((l) => l.teacher_name).filter(Boolean))].join('、') || '其他教师';
-    const t = other[0];
-    const span = `${String(t.start_time).slice(0, 5)}–${String(t.end_time).slice(0, 5)}`;
-    return `教室「${roomLabel(candidate.classroom_id)}」${span} 已被 ${who} 占用`;
-  };
-  // 该时段还能用的空闲教室（用于给出可执行的替代方案）
-  const freeRoomAt = (candidate) => classrooms.find((c) => c.status !== 0
-    && String(c.id) !== String(candidate.classroom_id)
-    && !lessonsRef.current.some((l) => l.slot_date === candidate.slot_date
-      && String(l.classroom_id) === String(c.id) && timeOverlap(l, candidate)));
-
-  const confirmIfConflicts = (candidate, excludeId, action) => {
-    const { self, other } = classifyConflicts(candidate, excludeId);
-    if (other.length) {
-      const free = freeRoomAt(candidate);
-      message.warning(
-        `无法保存：${roomClashText(other, candidate)}${free ? `，可改用「${free.name}」或调整时间` : '，该时段暂无空闲教室，请调整时间'}`
-      );
-      return;
-    }
-    // 仅本人时段重叠：可直接覆盖保存（冲突课块标红提示）
-    if (self.length) message.info(`与 ${self.length} 节本人课程时段重叠，已保存（课表将标红提示）`);
-    action();
+  // 覆盖旧课后再写入，保证课表上只留下最新的一条
+  const applyWithReplace = async (label, candidate, excludeId, action) => {
+    const ids = replaceableIds(candidate, excludeId);
+    await mutate(ids.length ? `${label}（覆盖 ${ids.length} 节）` : label, async () => {
+      // 先写最新改动再删旧课：即便服务端最终拒绝，也不会先把旧课删掉
+      const res = await action();
+      if (ids.length) await api.deleteLessons(ids);
+      return res;
+    });
+    return ids.length;
   };
 
   // ---------- 课块交互 ----------
-  // 与候选新课存在「教师 / 教室 + 时间重叠」冲突的现有课程（保存时会被移除替换）
+  // 候选新课：用来算「会被覆盖的旧课」
   const draftCandidate = (d) => ({
     slot_date: d.date, start_time: toTimeStr(d.start), end_time: toTimeStr(d.end),
     teacher_id: d.teacher_id, classroom_id: d.classroom_id,
@@ -427,20 +407,20 @@ export default function Schedule({ user }) {
     if (!editing) return;
     const draft = draftFrom(v);
     setEditor(null);
-    setPendingNew({ ...draft, stage: 'preview', removeIds: conflictsFor(draftCandidate(draft)) });
+    setPendingNew({ ...draft, stage: 'preview', replaceIds: replaceableIds(draftCandidate(draft)) });
   };
   const resizePreview = ({ start, end }) => {
     setPendingNew((p) => {
       if (!p || p.stage !== 'preview') return p;
       const draft = { ...p, start, end };
-      return { ...draft, removeIds: conflictsFor(draftCandidate(draft)) };
+      return { ...draft, replaceIds: replaceableIds(draftCandidate(draft)) };
     });
   };
   const cancelPreview = () => setPendingNew(null);
   const openNew = (v) => {
     if (!editing) return;
     const draft = draftFrom(v);
-    setPendingNew({ ...draft, stage: 'modal', removeIds: conflictsFor(draftCandidate(draft)) });
+    setPendingNew({ ...draft, stage: 'modal', replaceIds: replaceableIds(draftCandidate(draft)) });
     // 关键：把拖拽落点所在泳道的教师 / 教室作为弹窗初值，
     // 否则周视图会回落到顶部表单的默认教师，建出来的课跑到别人的泳道里。
     setEditor({
@@ -459,7 +439,7 @@ export default function Schedule({ user }) {
     setEditorKey((k) => k + 1);
     setCtx(null);
   };
-  // 弹窗内改教师 / 教室 / 日期 / 时段时，画布轮廓与置灰同步刷新
+  // 弹窗内改教师 / 教室 / 日期 / 时段时，画布轮廓与被覆盖旧课的隐藏同步刷新
   const onDraftChange = (f) => {
     setPendingNew((p) => {
       if (!p) return p;
@@ -467,27 +447,13 @@ export default function Schedule({ user }) {
         date: f.slot_date, start: f.start, end: f.end,
         teacher_id: f.teacher_id ?? null, classroom_id: f.classroom_id ?? null,
       };
-      return { ...draft, stage: p.stage || 'modal', removeIds: conflictsFor(draftCandidate(draft)) };
+      return { ...draft, stage: p.stage || 'modal', replaceIds: replaceableIds(draftCandidate(draft)) };
     });
   };
-  const pendingRemoveIds = useMemo(
-    () => new Set(editor?.lesson ? [] : (pendingNew?.removeIds || [])),
+  const replacedIds = useMemo(
+    () => new Set(editor?.lesson ? [] : (pendingNew?.replaceIds || [])),
     [editor, pendingNew]
   );
-
-  // 新建草稿的实时冲突情况：本人重叠（会被替换）与教室被占（必须处理）分开呈现
-  const draftClash = useMemo(() => {
-    if (!pendingNew || editor?.lesson) return null;
-    const candidate = draftCandidate(pendingNew);
-    const { self, other } = conflictGroups(candidate, lessons, undefined, candidate.teacher_id);
-    const free = other.length ? freeRoomAt(candidate) : null;
-    return {
-      selfCount: self.length,
-      roomText: other.length ? roomClashText(other, candidate) : '',
-      freeRoom: free ? { id: free.id, name: free.name } : null,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingNew, editor, lessons, classrooms]);
   const draftDefaults = useMemo(() => ({
     teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || null,
     classroomId: template.classroomId || classrooms[0]?.id || null,
@@ -545,56 +511,43 @@ export default function Schedule({ user }) {
     }
     return out;
   };
-  // 向后复制课程：除日期外完全沿用第一节的信息；重叠仍走现有覆盖规则
-  // （同一教师时段重叠 → 先删旧课再建；其他教师占用教室 → 跳过，服务端也不允许覆盖）
+  // 向后复制课程：除日期外完全沿用第一节的信息；同教师重叠的旧课直接覆盖，不做冲突预检
   const createRepeatedCopies = async (body, dates) => {
-    if (!dates.length) return { created: 0, replaced: 0, skipped: 0, ids: [] };
+    if (!dates.length) return { created: 0, replaced: 0, ids: [] };
     let pool = await api.lessons({ from: dates[0], to: dates[dates.length - 1] }).catch(() => []);
-    let created = 0, replaced = 0, skipped = 0;
+    let created = 0, replaced = 0;
     const ids = [];
     for (const date of dates) {
       const candidate = {
         slot_date: date, start_time: body.start_time, end_time: body.end_time,
         teacher_id: body.teacher_id, classroom_id: body.classroom_id,
       };
-      const { self, other } = conflictGroups(candidate, pool, undefined, candidate.teacher_id);
-      if (other.length) { skipped += 1; continue; }
-      const dropIds = self.map((l) => l.id);
-      if (dropIds.length) {
-        await api.deleteLessons(dropIds);
-        pool = pool.filter((l) => !dropIds.includes(l.id));
-      }
+      const dropIds = replaceableIds(candidate, undefined, pool);
       const r = await api.createLesson({ ...body, slot_date: date, semester_id: activeSemesterId });
+      if (dropIds.length) await api.deleteLessons(dropIds);
+      if (dropIds.length) pool = pool.filter((l) => !dropIds.includes(l.id));
       if (r?.id) ids.push(r.id);
       pool.push({ ...candidate, id: r?.id, title: body.title });
       created += 1;
       replaced += dropIds.length;
     }
-    return { created, replaced, skipped, ids };
+    return { created, replaced, ids };
   };
 
   const submitEditor = async (form) => {
     const { scope, repeat, ...body } = form;
     if (!editor.lesson) {
-      // 拖拽新建：弹窗期间冲突旧课已在画布上置灰预览（仅本人冲突可被替换）
+      // 拖拽新建：改动预览期被覆盖的旧课已从画布移除，保存时按最新改动写库
       const candidate = { slot_date: body.slot_date, start_time: body.start_time, end_time: body.end_time,
         teacher_id: body.teacher_id, classroom_id: body.classroom_id };
-      const { self, other } = classifyConflicts(candidate, undefined);
-      if (other.length) {
-        const free = freeRoomAt(candidate);
-        message.warning(
-          `无法创建：${roomClashText(other, candidate)}${free ? `，可改用「${free.name}」或调整时间` : '，该时段暂无空闲教室，请调整时间'}`
-        );
-        return;
-      }
-      const removeIds = self.map((l) => l.id);
+      const replaceIds = replaceableIds(candidate);
       const dates = repeatDatesAfter(body.slot_date, repeat);
       try {
         const r = await mutate(
-          removeIds.length ? `新建课程（替换 ${removeIds.length} 节本人冲突课）` : '新建课程',
+          replaceIds.length ? `新建课程（覆盖 ${replaceIds.length} 节）` : '新建课程',
           async () => {
-            if (removeIds.length) await api.deleteLessons(removeIds);
             const created = await api.createLesson(body);
+            if (replaceIds.length) await api.deleteLessons(replaceIds);
             const repeated = dates.length ? await createRepeatedCopies(body, dates) : null;
             return { created, repeated };
           }
@@ -606,9 +559,9 @@ export default function Schedule({ user }) {
         closeEditor();
         const repeated = r?.repeated;
         message.success(
-          `课程已创建${removeIds.length ? `，已移除 ${removeIds.length} 节本人冲突课程` : ''}` +
+          `课程已创建${replaceIds.length ? `，已覆盖 ${replaceIds.length} 节旧课` : ''}` +
           (repeated?.created
-            ? `；按${repeatLabel(repeat)}向后排 ${repeated.created} 节（覆盖 ${repeated.replaced} 节，跳过 ${repeated.skipped} 节教室冲突）`
+            ? `；按${repeatLabel(repeat)}向后排 ${repeated.created} 节（覆盖 ${repeated.replaced} 节）`
             : '')
         );
       } catch { /* mutate 已提示 */ }
@@ -623,28 +576,22 @@ export default function Schedule({ user }) {
     }
     const candidate = { slot_date: body.slot_date, start_time: body.start_time, end_time: body.end_time,
       teacher_id: body.teacher_id, classroom_id: body.classroom_id };
-    confirmIfConflicts(candidate, editor.lesson.id, async () => {
-      try {
-        await mutate('修改课程', () => api.updateLesson(editor.lesson.id, body));
-        closeEditor();
-        message.success('课程已更新');
-      } catch { /* mutate 已提示 */ }
-    });
+    try {
+      await applyWithReplace('修改课程', candidate, editor.lesson.id, () => api.updateLesson(editor.lesson.id, body));
+      closeEditor();
+      message.success('课程已更新');
+    } catch { /* mutate 已提示 */ }
   };
 
   const handleMove = (lesson, patch, candidate) => {
-    confirmIfConflicts(candidate, lesson.id, () => {
-      mutate('移动课程', () => api.updateLesson(lesson.id, patch)).catch(() => {});
-    });
+    applyWithReplace('移动课程', candidate, lesson.id, () => api.updateLesson(lesson.id, patch)).catch(() => {});
   };
   const handleResize = (lesson, patch) => {
     const candidate = {
       slot_date: lesson.slot_date, start_time: patch.start_time, end_time: patch.end_time,
       teacher_id: lesson.teacher_id, classroom_id: lesson.classroom_id,
     };
-    confirmIfConflicts(candidate, lesson.id, () => {
-      mutate('调整课程时长', () => api.updateLesson(lesson.id, patch)).catch(() => {});
-    });
+    applyWithReplace('调整课程时长', candidate, lesson.id, () => api.updateLesson(lesson.id, patch)).catch(() => {});
   };
   // 删除直接生效（课块右上角 × / 右键菜单 / 弹窗内按钮共用）；编辑期内可用「取消编辑」整体回滚
   const handleDelete = async (lesson) => {
@@ -787,14 +734,6 @@ export default function Schedule({ user }) {
         </div>
       )}
 
-      {/* 冲突汇总条 */}
-      {conflictCount > 0 && settings.showConflictBar !== false && (
-        <div className="sc-alert sc-noprint">
-          <span>⚠ 当前视图内有 <b>{conflictCount}</b> 处冲突（同一教师或同一教室在同一时段重复占用，课程名不参与判定）</span>
-          <Button size="small" type="link" onClick={() => setConflictModal(true)}>查看冲突明细</Button>
-        </div>
-      )}
-
       {/* 工具栏 */}
       <div className="sc-toolbar sc-noprint">
         <Space size={4}>
@@ -864,9 +803,8 @@ export default function Schedule({ user }) {
       <ScheduleCanvas
         days={days} lessons={displayLessons} allLessons={lessons} settings={settings} viewMode={viewMode}
         editable={editing && canEdit} selectedDate={selectedDate}
-        teachers={teachers} classrooms={classrooms} conflicts={conflicts}
-        studentHints={studentHints} scrollRef={scrollRef}
-        pendingNew={editor?.lesson ? null : pendingNew} pendingRemoveIds={pendingRemoveIds}
+        teachers={teachers} classrooms={classrooms} scrollRef={scrollRef}
+        pendingNew={editor?.lesson ? null : pendingNew} replacedIds={replacedIds}
         draftDefaults={draftDefaults}
         onBlank={openNew} onEdit={openEdit} onMove={handleMove} onResize={handleResize}
         onPreview={previewNew} onPreviewResize={resizePreview} onPreviewCancel={cancelPreview}
@@ -889,41 +827,10 @@ export default function Schedule({ user }) {
       {editor && (
         <LessonModal key={editorKey} open meta={editorMeta} lesson={editor.lesson} readOnly={!!editor.readOnly}
           initial={editor.initial} seriesCount={seriesCount} busy={busy}
-          replaceCount={editor.lesson ? 0 : (pendingNew?.removeIds?.length || 0)}
-          draftClash={editor.lesson ? null : draftClash}
           onFormChange={editor.lesson ? undefined : onDraftChange}
           onCancel={closeEditor} onSubmit={submitEditor}
           onDelete={handleDelete} onDeleteSeries={handleDeleteSeries} />
       )}
-
-      {/* 冲突汇总明细：按「冲突域」列出（同教师/同教室 + 同时段 = 一处） */}
-      <Modal open={conflictModal} title="当前视图冲突明细（按教师 / 教室 + 时段合并）" width={680} footer={null}
-        onCancel={() => setConflictModal(false)}>
-        {conflictRows.length === 0 && <Empty description="暂无冲突" />}
-        {conflictRows.map((d) => (
-          <div key={d.key} className="sc-conflict-row" style={{ display: 'block', padding: '10px 12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <b>{d.date} {weekOf(d.date)}</b>
-              <span>{hhmm(d.start)}–{hhmm(d.end)}</span>
-              <Tag color="red">{d.count} 节课重叠</Tag>
-              <span style={{ color: '#666' }}>{d.reason}</span>
-            </div>
-            <div style={{ marginTop: 6, color: '#555', fontSize: 12 }}>
-              {d.teacherName && <span>教师：{d.teacherName}　</span>}
-              {d.roomName && <span>教室：{d.roomName}</span>}
-            </div>
-            <div style={{ marginTop: 4, paddingLeft: 2 }}>
-              {d.lessons.map((l) => (
-                <div key={l.id} style={{ fontSize: 12, color: '#666', lineHeight: '20px' }}>
-                  · {hhmm(parseTime(l.start_time))}–{hhmm(parseTime(l.end_time))}
-                  　{l.title || '未命名课程'}　{l.classroom_name || '未指定教室'}
-                  {(l.students || []).length ? `　学生：${(l.students || []).map((s) => s.name).join('、')}` : ''}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </Modal>
 
       {/* 课表设置：时间范围 / 布局 / 显示项 */}
       <Modal open={settingsModal} title="课表设置" width={560} okText="保存设置" cancelText="取消"
@@ -953,15 +860,9 @@ export default function Schedule({ user }) {
           <div className="sc-settings-group sc-span2">显示内容</div>
           <div className="sc-form-item sc-toggle"><label>课块上显示学生姓名</label>
             <Switch checked={settings.showStudents} onChange={(v) => setSettings({ ...settings, showStudents: v })} /></div>
-          <div className="sc-form-item sc-toggle"><label>高亮冲突课程</label>
-            <Switch checked={settings.showConflicts !== false}
-              onChange={(v) => setSettings({ ...settings, showConflicts: v })} /></div>
           <div className="sc-form-item sc-toggle"><label>显示循环 / 状态标记</label>
             <Switch checked={settings.showBadges !== false}
               onChange={(v) => setSettings({ ...settings, showBadges: v })} /></div>
-          <div className="sc-form-item sc-toggle"><label>顶部显示冲突汇总条</label>
-            <Switch checked={settings.showConflictBar !== false}
-              onChange={(v) => setSettings({ ...settings, showConflictBar: v })} /></div>
 
           <div className="sc-form-item sc-span2 sc-hint">
             时间范围默认为 7:00–21:00，可按机构作息调整；以上设置保存在本机浏览器。

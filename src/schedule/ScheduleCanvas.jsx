@@ -3,12 +3,12 @@ import {
   HOUR_PX, TIME_W, LANE_W, WEEK_COL_W, DAY_COL_W, WEEK_CN,
   fmt, weekOf, parseTime, timesOf, toTimeStr, hhmm, snapHour, clamp,
   colorOf, layoutLane, groupLanes, laneOf, laneKeyOf, lanesOfDay,
-  conflictKind, conflictLabel, conflictGroups, LESSON_STATUS,
+  timeOverlap, LESSON_STATUS,
 } from './utils.js';
 
 // 课块用 memo 包裹；所有交互走画布层事件委托 + DOM 直接操作，拖拽时零 React 重渲染
 const LessonBlock = memo(function LessonBlock({
-  lesson, top, height, left, width, color, editable, conflict, showStudents, compact, pendingRemove,
+  lesson, top, height, left, width, color, editable, showStudents, compact, replaced,
   dense, showBadges,
 }) {
   const [st, en] = timesOf(lesson);
@@ -16,20 +16,18 @@ const LessonBlock = memo(function LessonBlock({
   const status = LESSON_STATUS.find((s) => s.value === lesson.lesson_status);
   const style = {
     top, height, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)`,
-    background: color.bg, borderColor: conflict ? '#c4786f' : color.border, color: color.text,
+    background: color.bg, borderColor: color.border, color: color.text,
   };
   return (
     <div
-      className={`sc-block${editable ? ' editable' : ''}${conflict ? ' conflict' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${pendingRemove ? ' pending-remove' : ''}`}
+      className={`sc-block${editable ? ' editable' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${replaced ? ' sc-replaced' : ''}`}
       style={style}
       data-id={lesson.id}
-      title={`${hhmm(st)}-${hhmm(en)} ${lesson.title || ''}${pendingRemove ? ' · 保存后将被替换移除' : conflict ? ' · 存在资源冲突' : ''}`}
+      title={`${hhmm(st)}-${hhmm(en)} ${lesson.title || ''}`}
     >
-      {pendingRemove && <i className="sc-pending-tag">待移除</i>}
       {compact ? (
         <div className="sc-block-compact">
           <b>{hhmm(st)}–{hhmm(en)}</b> {lesson.title || '未命名课程'}
-          {conflict && showBadges && <i className="sc-badge warn" title="教师或教室时间冲突">冲突</i>}
         </div>
       ) : (
         <>
@@ -46,7 +44,6 @@ const LessonBlock = memo(function LessonBlock({
                 {showBadges && status && status.value !== 'normal' && (
                   <i className="sc-badge" style={{ color: status.color }} title={`课程状态：${status.label}`}>{status.label}</i>
                 )}
-                {showBadges && conflict && <i className="sc-badge warn" title="教师或教室时间冲突">冲突</i>}
               </span>
             </div>
           )}
@@ -61,10 +58,10 @@ const LessonBlock = memo(function LessonBlock({
 
 export default function ScheduleCanvas({
   days, lessons, allLessons, settings, viewMode, editable, selectedDate,
-  teachers, classrooms, conflicts, studentHints, onBlank, onEdit, onMove, onResize,
+  teachers, classrooms, onBlank, onEdit, onMove, onResize,
   onContext, onSelectDate, scrollRef, onDelete,
   onPreview, onPreviewResize, onPreviewCancel,
-  pendingNew, pendingRemoveIds, draftDefaults,
+  pendingNew, replacedIds, draftDefaults,
 }) {
   const hourStart = settings.startHour ?? 7;
   const hourEnd = settings.endHour ?? 21;
@@ -183,11 +180,11 @@ export default function ScheduleCanvas({
   }, []);
 
   // ---------- 空白网格：点击 / 拖拽拉区间 ----------
-  // 拖拽时按「教师 / 教室 + 时间重叠」实时找出会被替换的旧课，先置灰预览；保存后才真正删除
+  // 最新改动为准：同教师同时段重叠的旧课在预览期直接从课表移除，取消预览后恢复
   const markPending = (idSet) => {
     document.querySelectorAll('.sc-block[data-id]').forEach((el) => {
-      // 类名需与 LessonBlock 渲染的 pending-remove 保持一致，拖拽期与弹窗期无缝衔接
-      el.classList.toggle('pending-remove', idSet.has(Number(el.dataset.id)));
+      // 类名需与 LessonBlock 渲染的 sc-replaced 保持一致，拖拽期与弹窗期无缝衔接
+      el.classList.toggle('sc-replaced', idSet.has(Number(el.dataset.id)));
     });
   };
   const startBlank = (e, date, lane) => {
@@ -208,17 +205,16 @@ export default function ScheduleCanvas({
     const pendingInfoFor = (a, b) => {
       const cand = {
         slot_date: date, start_time: toTimeStr(a), end_time: toTimeStr(b),
-        teacher_id: resources.teacherId, classroom_id: resources.classroomId,
+        teacher_id: resources.teacherId,
       };
       const pool = allLessons || lessons;
-      if (!Array.isArray(pool)) return { ids: new Set(), roomBusy: false };
-      const hits = pool.filter((l) => conflictKind(cand, l));
-      // 同教师重叠 = 本人课程，可被覆盖（置灰预览）；教师不同还冲突 = 教室被占，必须换教室
-      const ids = new Set(hits
-        .filter((l) => String(l.teacher_id) === String(resources.teacherId))
+      if (!Array.isArray(pool)) return new Set();
+      // 只看同教师且时段重叠的旧课：它们是本次改动要覆盖的对象
+      return new Set(pool
+        .filter((l) => l.slot_date === date
+          && String(l.teacher_id) === String(resources.teacherId)
+          && timeOverlap(cand, l))
         .map((l) => l.id));
-      const roomBusy = hits.some((l) => String(l.teacher_id) !== String(resources.teacherId));
-      return { ids, roomBusy };
     };
     const session = {
       date, lane, laneEl, anchor,
@@ -235,9 +231,9 @@ export default function ScheduleCanvas({
       const key = `${a}-${b}`;
       if (key === lastKey) return;
       lastKey = key;
-      const { ids, roomBusy } = pendingInfoFor(a, b);
-      selEl.textContent = `${hhmm(a)} – ${hhmm(b)}${ids.size ? ` · 替换 ${ids.size} 节` : ''}${roomBusy ? ' · 教室被占' : ''}`;
-      selEl.classList.toggle('warn', roomBusy);
+      const ids = pendingInfoFor(a, b);
+      selEl.textContent = `${hhmm(a)} – ${hhmm(b)}${ids.size ? ` · 覆盖 ${ids.size} 节` : ''}`;
+      selEl.classList.remove('warn');
       markPending(ids);
     };
     // 初始预览与「单击空白默认 1 小时」保持一致，避免预览与最终草稿时长不符
@@ -265,7 +261,7 @@ export default function ScheduleCanvas({
       const s = selRef.current;
       selRef.current = null;
       if (s) s.laneEl.querySelector('.sc-sel').style.display = 'none';
-      // 拖拽期的 DOM 标记先清空，随后由主页面的 pendingRemoveIds 通过 React 接管置灰
+      // 拖拽期的 DOM 标记先清空，随后由主页面的 replacedIds 通过 React 接管隐藏
       markPending(new Set());
       if (!s || !commit) return;
       const v = {
@@ -395,7 +391,7 @@ export default function ScheduleCanvas({
     window.addEventListener('pointercancel', onCancel);
   };
 
-  // ---------- 拖动课块：跨日期 / 跨泳道 / 改时间，实时冲突标红 + 占位预览 ----------
+  // ---------- 拖动课块：跨日期 / 跨泳道 / 改时间，占位预览 ----------
   const startMove = (e, lesson) => {
     if (!editable || e.button !== 0 || dragRef.current || selRef.current) return;
     if (e.target.closest?.('[data-action="delete"]')) return;
@@ -458,15 +454,6 @@ export default function ScheduleCanvas({
           teacher_id: isTeacherLane ? targetValue : lesson.teacher_id,
           classroom_id: isRoomLane ? targetValue : lesson.classroom_id,
         };
-        const candidate = {
-          slot_date: targetDate, start_time: toTimeStr(st), end_time: toTimeStr(en),
-          teacher_id: s.target.teacher_id, classroom_id: s.target.classroom_id,
-        };
-        const { self, other } = conflictGroups(candidate, allLessons || lessons, lesson.id, candidate.teacher_id);
-        const badOther = other.length > 0;
-        // 红：与他人冲突，落位会被拦截；黄：本人时段重叠，可直接覆盖
-        el.classList.toggle('sc-drag-conflict', badOther);
-        el.classList.toggle('sc-drag-self', self.length > 0 && !badOther);
         hidePreview();
         if (laneEl) {
           const pv = laneEl.querySelector('.sc-drop-preview');
@@ -474,10 +461,7 @@ export default function ScheduleCanvas({
             pv.style.display = 'block';
             pv.style.top = `${(st - hourStart) * HOUR_PX}px`;
             pv.style.height = `${Math.max(12, duration * HOUR_PX)}px`;
-            // 红 = 教室被占（落位会被拦截）；黄 = 与本人时段重叠（可直接覆盖）
-            pv.textContent = badOther ? '教室被占' : (self.length ? '覆盖本人重叠' : '');
-            pv.classList.toggle('conflict', badOther);
-            pv.classList.toggle('self', !badOther && self.length > 0);
+            pv.textContent = '';
             s.previewEl = pv;
           }
         }
@@ -492,7 +476,7 @@ export default function ScheduleCanvas({
       document.body.style.userSelect = '';
       dragRef.current = null;
       hidePreview();
-      el.classList.remove('sc-dragging', 'sc-drag-conflict', 'sc-drag-self');
+      el.classList.remove('sc-dragging');
       el.style.transform = '';
       try { el.releasePointerCapture?.(e.pointerId); } catch { /* 未捕获时忽略 */ }
       if (!commit || !s.moved) return;
@@ -545,8 +529,6 @@ export default function ScheduleCanvas({
   };
 
   const hoverLesson = hover ? lessonsById.get(hover.id) : null;
-  const hoverConflicts = hoverLesson ? (conflicts.get(hoverLesson.id) || []) : [];
-  const hoverHints = hoverLesson ? [...(studentHints.get(hoverLesson.id) || [])] : [];
 
   return (
     <div className={`sc-scroll${editable ? '' : ' readonly'}`} ref={scrollRef}
@@ -665,12 +647,11 @@ export default function ScheduleCanvas({
                               height={Math.max(18, (en - st) * HOUR_PX)}
                               left={pos.left} width={pos.width}
                               color={colorOf(b.teacher_id)} editable={editable}
-                              conflict={settings.showConflicts !== false && conflicts.has(b.id)}
                               showStudents={settings.showStudents}
                               showBadges={settings.showBadges !== false}
                               dense={!!settings.dense}
                               compact={(en - st) * HOUR_PX < 44}
-                              pendingRemove={pendingRemoveIds?.has(b.id)} />
+                              replaced={replacedIds?.has(b.id)} />
                           );
                         })}
                         {previewHere && (
@@ -693,8 +674,8 @@ export default function ScheduleCanvas({
                               onPointerDown={(e) => startDraftResize(e, 'top')} title="拖动调整开始时间" />
                             <div className="sc-draft-plus">+</div>
                             <span className="sc-draft-range">{hhmm(pendingNew.start)} – {hhmm(pendingNew.end)}</span>
-                            {pendingNew.removeIds?.length > 0 &&
-                              <em className="sc-draft-replace">替换 {pendingNew.removeIds.length} 节</em>}
+                            {pendingNew.replaceIds?.length > 0 &&
+                              <em className="sc-draft-replace">覆盖 {pendingNew.replaceIds.length} 节</em>}
                             <button type="button" className="sc-draft-close" title="取消"
                               onClick={(e) => { e.stopPropagation(); onPreviewCancel?.(); }}>×</button>
                             <div className="sc-draft-handle bottom" data-edge="bottom"
@@ -709,8 +690,8 @@ export default function ScheduleCanvas({
                             }}>
                             <b>{hhmm(pendingNew.start)} – {hhmm(pendingNew.end)}</b>
                             <span>待创建课程</span>
-                            {pendingNew.removeIds?.length > 0 &&
-                              <em>保存后替换 {pendingNew.removeIds.length} 节冲突课程</em>}
+                            {pendingNew.replaceIds?.length > 0 &&
+                              <em>保存后覆盖 {pendingNew.replaceIds.length} 节</em>}
                           </div>
                         )}
                       </div>
@@ -743,10 +724,6 @@ export default function ScheduleCanvas({
           <div className="sc-hover-row"><span>学生</span>{(hoverLesson.students || []).length ? hoverLesson.students.map((s) => s.name).join('、') : '未安排'}</div>
           <div className="sc-hover-row"><span>状态</span>{LESSON_STATUS.find((s) => s.value === hoverLesson.lesson_status)?.label || '正常'}{hoverLesson.series_id ? ' · 循环系列' : ' · 单次课'}</div>
           {hoverLesson.remark && <div className="sc-hover-row"><span>备注</span>{hoverLesson.remark}</div>}
-          {hoverConflicts.map((c, i) => (
-            <div key={i} className="sc-hover-alert">⚠ {conflictLabel(c.kind)}：与「{c.with.title || '课程'}」{String(c.with.start_time).slice(0, 5)}–{String(c.with.end_time).slice(0, 5)} 重叠</div>
-          ))}
-          {hoverHints.map((h, i) => <div key={`h${i}`} className="sc-hover-hint">· {h}</div>)}
           {editable && <div className="sc-hover-tip">单击编辑 · 拖动移动 · 拖上下边缘改时长 · 右键更多</div>}
         </div>
       )}
