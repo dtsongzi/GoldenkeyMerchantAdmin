@@ -635,27 +635,29 @@ export default function Schedule({ user }) {
     }
     return out;
   };
-  // 向后复制课程：除日期外完全沿用第一节的信息；同教师重叠的旧课直接覆盖，不做冲突预检
+  // 向后复制课程：除日期外完全沿用第一节的信息；同教师重叠的旧课直接覆盖，不做冲突预检。
+  // 先在内存里算完所有日期与待覆盖 id，再一次请求批量写库（原来每天重复都是几十~几百次串行往返）。
   const createRepeatedCopies = async (body, dates) => {
     if (!dates.length) return { created: 0, replaced: 0, ids: [] };
-    let pool = await api.lessons({ from: dates[0], to: dates[dates.length - 1] }).catch(() => []);
-    let created = 0, replaced = 0;
-    const ids = [];
+    const existing = await api.lessons({ from: dates[0], to: dates[dates.length - 1] }).catch(() => []);
+    const pool = [...existing];
+    const removeIds = new Set();
+    const lessons = [];
     for (const date of dates) {
       const candidate = {
         slot_date: date, start_time: body.start_time, end_time: body.end_time,
         teacher_id: body.teacher_id, classroom_id: body.classroom_id,
       };
-      const dropIds = replaceableIds(candidate, undefined, pool);
-      const r = await api.createLesson({ ...body, slot_date: date, semester_id: activeSemesterId });
-      if (dropIds.length) await api.deleteLessons(dropIds);
-      if (dropIds.length) pool = pool.filter((l) => !dropIds.includes(l.id));
-      if (r?.id) ids.push(r.id);
-      pool.push({ ...candidate, id: r?.id, title: body.title });
-      created += 1;
-      replaced += dropIds.length;
+      replaceableIds(candidate, undefined, pool).forEach((id) => { if (id > 0) removeIds.add(id); });
+      lessons.push({ ...body, slot_date: date, semester_id: activeSemesterId });
+      pool.push({ ...candidate, id: -lessons.length, title: body.title });
     }
-    return { created, replaced, ids };
+    const r = await api.batchCreateLessons({ lessons, removeIds: [...removeIds] });
+    return {
+      created: Number(r?.created) || lessons.length,
+      replaced: removeIds.size,
+      ids: Array.isArray(r?.ids) ? r.ids : [],
+    };
   };
 
   const submitEditor = async (form) => {

@@ -150,6 +150,8 @@ export const api = {
   // 排课管理：课程实例（独立于可约时段，支持学生/备注/状态/循环系列）
   lessons: (query = {}) => request('/admin/lessons' + qs(query)),
   createLesson: (body) => request('/admin/lessons', { method: 'POST', body: JSON.stringify(body) }),
+  // 批量排课：一次请求/一次事务写入整段重复课程，避免逐节串行 HTTP
+  batchCreateLessons: (body) => request('/admin/lessons/batch', { method: 'POST', body: JSON.stringify(body) }),
   updateLesson: (id, body) => request(`/admin/lessons/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLesson: (id) => request(`/admin/lessons/${id}`, { method: 'DELETE' }),
   duplicateLesson: (id) => request(`/admin/lessons/${id}/duplicate`, { method: 'POST' }),
