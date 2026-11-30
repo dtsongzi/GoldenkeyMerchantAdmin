@@ -145,8 +145,12 @@ export default function Schedule({ user }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // 不传筛选条件：拉取窗口内全量，覆盖计算才准确；筛选只在前端做展示过滤
-      const rows = await api.lessons({ from: rangeFrom, to: rangeTo });
+      // 草稿载入后，视图数据以草稿快照为准（草稿尚未写库，服务端拉不到）。
+      // 快照覆盖整个学期，这里按当前窗口过滤即可，切周/切视图都不会丢重复课程。
+      const stash = sessionRef.current?.stashLoaded ? sessionRef.current.stashSnapshot : null;
+      const rows = stash
+        ? stash.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
+        : await api.lessons({ from: rangeFrom, to: rangeTo });
       setLessons(rows || []);
       return rows || [];
     } catch (e) {
@@ -227,25 +231,40 @@ export default function Schedule({ user }) {
   const snapshotAll = () => lessonsRef.current.map((r) => ({
     ...r, studentIds: (r.students || []).map((s) => s.id),
   }));
+  // 草稿 / 撤销快照必须覆盖整个学期：按重复规则排到当前视图之外的课程也要一起保存和恢复。
+  const fetchAllSemesterLessons = async () => {
+    if (!activeSem) return snapshotAll();
+    const rows = await api.lessons({ from: activeSem.start_date, to: activeSem.end_date });
+    return (rows || []).map((r) => ({
+      ...r, students: Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [],
+    }));
+  };
 
-  const enterEdit = () => {
-    sessionRef.current = { base: snapshotAll(), changes: 0, createdIds: [] };
-    setChanges(0);
-    setEditing(true);
+  const enterEdit = async () => {
+    setBusy(true);
+    try {
+      sessionRef.current = { base: await fetchAllSemesterLessons(), changes: 0, createdIds: [] };
+      setChanges(0);
+      setEditing(true);
+    } catch (e) {
+      message.error('进入编辑失败：' + e.message);
+    } finally { setBusy(false); }
   };
   const finishEdit = async () => {
     // 载入过本地草稿：草稿只暂时覆盖了本地视图，这里一次性写回库
     const s = sessionRef.current;
     if (s?.stashLoaded) {
+      // 写回整个学期的草稿快照，重复规则生成的课程即使不在当前窗口也会落库
+      const snapshot = s.stashSnapshot || lessonsRef.current || [];
       const ids = [...new Set([
         ...(s.base || []).map((l) => l.id),
-        ...(lessonsRef.current || []).map((l) => l.id),
+        ...snapshot.map((l) => l.id),
       ])];
       setBusy(true);
       try {
         await api.restoreLessons({
           ids,
-          lessons: (lessonsRef.current || []).map((r) => ({
+          lessons: snapshot.map((r) => ({
             ...r, studentIds: (r.students || []).map((x) => x.id),
           })),
         });
@@ -280,12 +299,15 @@ export default function Schedule({ user }) {
         const ids = [...new Set([
           ...lessonsRef.current.map((l) => l.id),
           ...(sessionRef.current?.createdIds || []),
+          ...(sessionRef.current?.stashSnapshot || []).map((l) => l.id),
+          ...base.map((l) => l.id),
         ])];
         setBusy(true);
         try {
           await api.restoreLessons({ ids, lessons: base });
-          await load();
+          // 先退出会话再 load，避免 load 仍以草稿快照为数据源
           exit();
+          await load();
           message.success('已取消本次编辑，课表已恢复');
         } catch (e) {
           message.error('恢复失败：' + e.message);
@@ -332,48 +354,66 @@ export default function Schedule({ user }) {
     } finally { setBusy(false); }
   };
 
-  const stashDraft = () => {
+  const stashDraft = async () => {
     if (!activeSemesterId) { message.warning('请先选择学期'); return; }
     if (!editing || !sessionRef.current?.changes) { message.info('当前没有待暂存的改动'); return; }
-    const now = new Date();
-    const p2 = (n) => String(n).padStart(2, '0');
-    const payload = {
-      savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
-      semesterId: activeSemesterId,
-      semesterName: activeSem?.name || '',
-      // 存整批当前课表（含未提交改动）作为快照；保留完整学生信息，载入后可直接写回
-      lessons: (lessonsRef.current || []).map((r) => ({ ...r, students: (r.students || []).map((s) => ({ ...s })) })),
-      template: { ...template },
-      changes: sessionRef.current.changes,
-    };
+    setBusy(true);
     try {
+      // 存整个学期（含未提交改动）作为快照：按重复规则排到后面日期的课程也要一起保存，
+      // 否则载入草稿时只剩下当前窗口里的第一节课。
+      const all = await fetchAllSemesterLessons();
+      const now = new Date();
+      const p2 = (n) => String(n).padStart(2, '0');
+      const payload = {
+        savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
+        semesterId: activeSemesterId,
+        semesterName: activeSem?.name || '',
+        // 保留完整学生信息，载入后可直接写回
+        lessons: all,
+        template: { ...template },
+        changes: sessionRef.current.changes,
+      };
       localStorage.setItem(currentDraftKey(), JSON.stringify(payload));
       setStashed(payload);
       message.success('已存为本地草稿');
-    } catch { message.error('暂存失败：浏览器存储不可用'); }
+    } catch (e) {
+      message.error('暂存失败：' + e.message);
+    } finally { setBusy(false); }
   };
 
   const loadStashed = () => {
-    if (!editing) { message.info('请先点「编辑课表」'); return; }
+    if (!canEdit) { message.info('当前账号没有排课权限'); return; }
     const d = readStash(currentDraftKey());
     if (!d) { message.warning('草稿已不存在'); setStashed(null); return; }
-    const apply = () => {
-      // base 保持为当前库状态：载入的快照只是「暂时覆盖」本地视图，
-      // 教师点「完成编辑」时才把快照批量写回库（走 restoreLessons）。
-      // 确认载入即清空此前所有改动计数，当前课表完全以草稿快照为准。
-      const base = sessionRef.current?.base || snapshotAll();
-      sessionRef.current = {
-        base,
-        changes: 0,
-        createdIds: sessionRef.current?.createdIds || [],
-        stashLoaded: true,
-      };
-      setChanges(0);
-      setLessons(d.lessons.map((l) => ({ ...l, students: Array.isArray(l.students) ? l.students : [] })));
-      if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
-      setPendingNew(null);
-      setEditor(null);
-      message.success('已载入草稿（暂未写库，点「完成编辑」保存）');
+    const apply = async () => {
+      setBusy(true);
+      try {
+        const snapshot = (d.lessons || []).map((l) => ({
+          ...l, students: Array.isArray(l.students) ? l.students : [],
+        }));
+        // base 保持为当前库状态（整个学期）：载入的快照只是暂时覆盖本地视图，
+        // 教师点「完成编辑」时才把快照批量写回库（走 restoreLessons）。
+        // 只读态直接载入时，这里同时完成进入编辑所需的会话初始化。
+        const base = sessionRef.current?.base?.length
+          ? sessionRef.current.base : await fetchAllSemesterLessons();
+        sessionRef.current = {
+          base,
+          changes: 0,
+          createdIds: sessionRef.current?.createdIds || [],
+          stashLoaded: true,
+          stashSnapshot: snapshot,
+        };
+        // 确认载入即清空此前所有改动计数，当前课表完全以草稿快照为准。
+        setChanges(0);
+        setLessons(snapshot.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo));
+        if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
+        setPendingNew(null);
+        setEditor(null);
+        setEditing(true);
+        message.success('已载入草稿（暂未写库，点「完成编辑」保存）');
+      } catch (e) {
+        message.error('载入草稿失败：' + e.message);
+      } finally { setBusy(false); }
     };
     if (sessionRef.current?.changes) {
       modal.confirm({
@@ -393,6 +433,16 @@ export default function Schedule({ user }) {
     setBusy(true);
     try {
       const res = await fn();
+      const s = sessionRef.current;
+      // 草稿载入期间继续编辑：改动已即时写库，把当前窗口的服务端最新状态同步进草稿快照，
+      // 这样 load() 从快照过滤时能看到新改动，窗口外（重复课程）仍保持草稿内容。
+      if (s?.stashLoaded) {
+        const fresh = await api.lessons({ from: rangeFrom, to: rangeTo });
+        s.stashSnapshot = [
+          ...(s.stashSnapshot || []).filter((l) => l.slot_date < rangeFrom || l.slot_date > rangeTo),
+          ...(fresh || []),
+        ];
+      }
       await load();
       if (sessionRef.current) {
         sessionRef.current.changes += 1;
@@ -766,9 +816,10 @@ export default function Schedule({ user }) {
         <div className="sc-stash-bar sc-noprint">
           <span className="sc-stash-text">
             <b>检测到本地草稿</b>
-            <span>{stashed.semesterName || ''} · {stashed.savedAt || ''} · {stashed.changes || 0} 处改动</span>
+            <span>{stashed.semesterName || ''} · {stashed.savedAt || ''} · {stashed.changes || 0} 处改动 · 可直接载入，载入后自动进入编辑态</span>
           </span>
-          <Button size="small" type="primary" onClick={loadStashed}>载入草稿</Button>
+          <Button size="small" type="primary" onClick={loadStashed}
+            title="无需先点「编辑课表」，载入后会自动进入编辑态；点「完成编辑」才会写库">载入草稿</Button>
           <Button size="small" danger onClick={removeStashed}>删除草稿</Button>
         </div>
       )}
