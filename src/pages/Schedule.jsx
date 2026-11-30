@@ -245,16 +245,25 @@ export default function Schedule({ user }) {
     return true;
   }), [lessons, filter]);
   // ---------- 编辑会话（进入编辑存快照 → 取消编辑整体回滚 / 完成编辑保留） ----------
-  const snapshotAll = () => lessonsRef.current.map((r) => ({
-    ...r, studentIds: (r.students || []).map((s) => s.id),
-  }));
+  // 两端统一 Lesson 结构：学生名单写 student_ids（与小程序快照 / 服务端 lesson_students 一致），
+  // 同时保留 students 展示对象，写库时由 studentIds 兜底。
+  const normalizeLesson = (r) => {
+    const students = Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [];
+    const ids = Array.isArray(r.student_ids) ? r.student_ids
+      : (Array.isArray(r.studentIds) ? r.studentIds : students.map((s) => s.id));
+    return {
+      ...r,
+      students,
+      student_ids: ids,
+      studentIds: ids,
+    };
+  };
+  const snapshotAll = () => lessonsRef.current.map(normalizeLesson);
   // 快照 / 撤销快照必须覆盖整个学期：按重复规则排到当前视图之外的课程也要一起保存和恢复。
   const fetchAllSemesterLessons = async () => {
     if (!activeSem) return snapshotAll();
     const rows = await api.lessons({ from: activeSem.start_date, to: activeSem.end_date });
-    return (rows || []).map((r) => ({
-      ...r, students: Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [],
-    }));
+    return (rows || []).map(normalizeLesson);
   };
 
   const enterEdit = async () => {
