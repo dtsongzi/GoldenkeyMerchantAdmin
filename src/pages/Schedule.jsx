@@ -23,17 +23,30 @@ const loadSettings = () => {
   catch { return { ...DEFAULT_SETTINGS }; }
 };
 
-// 本地暂存草稿：以「学期」为单位存浏览器（小程序端对应 wx storage），按教师隔离。
-// 存的是编辑会话快照（整批 lessons + 模板），载入时暂时覆盖课表，点「完成编辑」才写库。
-const DRAFT_KEY_PREFIX = 'gk_schedule_draft_';
-const draftKeyOf = (semesterId, teacherId) => `${DRAFT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
-const readStash = (key) => {
+// 本地快照：以「学期」为单位存浏览器（小程序端对应 wx storage），按教师隔离。
+// 每个学期最多存 3 份，最新的排最前；存的是编辑会话快照（整批 lessons + 模板），
+// 载入时暂时覆盖课表，点「完成编辑」才写库。
+const SNAPSHOT_KEY_PREFIX = 'gk_schedule_snapshot_';
+const LEGACY_KEY_PREFIX = 'gk_schedule_draft_';
+const SNAPSHOT_LIMIT = 3;
+const snapshotKeyOf = (semesterId, teacherId) => `${SNAPSHOT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
+const legacyKeyOf = (semesterId, teacherId) => `${LEGACY_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
+const readSnapshots = (key, legacyKey) => {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
+    const raw = localStorage.getItem(key) || (legacyKey ? localStorage.getItem(legacyKey) : null);
+    if (!raw) return [];
     const d = JSON.parse(raw);
-    return d && Array.isArray(d.lessons) ? d : null;
-  } catch { return null; }
+    // 兼容旧版单份数据（对象）：转成列表并补 id，保证可单独删除
+    if (d && !Array.isArray(d) && Array.isArray(d.lessons)) {
+      return [{ ...d, id: d.id || 'legacy' }];
+    }
+    if (Array.isArray(d)) {
+      return d.filter((x) => x && Array.isArray(x.lessons))
+        .map((x, i) => ({ ...x, id: x.id || `legacy-${i}` }))
+        .slice(0, SNAPSHOT_LIMIT);
+    }
+    return [];
+  } catch { return []; }
 };
 const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
 
@@ -98,9 +111,10 @@ export default function Schedule({ user }) {
   };
   const [editor, setEditor] = useState(null);
   const [editorKey, setEditorKey] = useState(0);
-  // 本地暂存草稿：切学期/加载后检测当前学期是否已有草稿，供顶部提示条展示
-  const [stashed, setStashed] = useState(null);
-  // 拖拽新建的草稿：弹窗期间在画布上画轮廓；被覆盖的旧课直接从课表移除
+  // 本地快照列表：切学期/加载后检测当前学期已存的快照，供顶部提示条与列表弹窗使用
+  const [snapshots, setSnapshots] = useState([]);
+  const [snapshotListOpen, setSnapshotListOpen] = useState(false);
+  // 拖拽新建的改动预览：弹窗期间在画布上画轮廓；被覆盖的旧课直接从课表移除
   const [pendingNew, setPendingNew] = useState(null);
   const [settingsModal, setSettingsModal] = useState(false);
   // 一键重置：本学期 / 自定义日期范围，确认后直接写库并退出编辑
@@ -145,11 +159,11 @@ export default function Schedule({ user }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // 草稿载入后，视图数据以草稿快照为准（草稿尚未写库，服务端拉不到）。
+      // 快照载入后，视图数据以快照为准（快照尚未写库，服务端拉不到）。
       // 快照覆盖整个学期，这里按当前窗口过滤即可，切周/切视图都不会丢重复课程。
-      const stash = sessionRef.current?.stashLoaded ? sessionRef.current.stashSnapshot : null;
-      const rows = stash
-        ? stash.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
+      const snap = sessionRef.current?.snapshotLoaded ? sessionRef.current.snapshotData : null;
+      const rows = snap
+        ? snap.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
         : await api.lessons({ from: rangeFrom, to: rangeTo });
       setLessons(rows || []);
       return rows || [];
@@ -191,7 +205,7 @@ export default function Schedule({ user }) {
     }));
   }, [teachers, courses, classrooms, isAdmin, myTeacherId]);
 
-  // 切换学期：日期锚点收敛到新学期；若正在编辑则先退出（避免跨学期遗留草稿）
+  // 切换学期：日期锚点收敛到新学期；若正在编辑则先退出（避免跨学期遗留快照）
   useEffect(() => {
     if (!activeSem) return;
     if (sessionRef.current) {
@@ -208,10 +222,13 @@ export default function Schedule({ user }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date]);
 
-  // 当前学期/教师变化时检测本地暂存草稿
+  // 当前学期/教师变化时检测本地快照
   useEffect(() => {
-    if (!activeSemesterId) { setStashed(null); return; }
-    setStashed(readStash(draftKeyOf(activeSemesterId, myTeacherId)));
+    if (!activeSemesterId) { setSnapshots([]); return; }
+    setSnapshots(readSnapshots(
+      snapshotKeyOf(activeSemesterId, myTeacherId),
+      legacyKeyOf(activeSemesterId, myTeacherId)
+    ));
   }, [activeSemesterId, myTeacherId]);
 
   useEffect(() => {
@@ -231,7 +248,7 @@ export default function Schedule({ user }) {
   const snapshotAll = () => lessonsRef.current.map((r) => ({
     ...r, studentIds: (r.students || []).map((s) => s.id),
   }));
-  // 草稿 / 撤销快照必须覆盖整个学期：按重复规则排到当前视图之外的课程也要一起保存和恢复。
+  // 快照 / 撤销快照必须覆盖整个学期：按重复规则排到当前视图之外的课程也要一起保存和恢复。
   const fetchAllSemesterLessons = async () => {
     if (!activeSem) return snapshotAll();
     const rows = await api.lessons({ from: activeSem.start_date, to: activeSem.end_date });
@@ -251,11 +268,11 @@ export default function Schedule({ user }) {
     } finally { setBusy(false); }
   };
   const finishEdit = async () => {
-    // 载入过本地草稿：草稿只暂时覆盖了本地视图，这里一次性写回库
+    // 载入过本地快照：快照只暂时覆盖了本地视图，这里一次性写回库
     const s = sessionRef.current;
-    if (s?.stashLoaded) {
-      // 写回整个学期的草稿快照，重复规则生成的课程即使不在当前窗口也会落库
-      const snapshot = s.stashSnapshot || lessonsRef.current || [];
+    if (s?.snapshotLoaded) {
+      // 写回整个学期的快照，重复规则生成的课程即使不在当前窗口也会落库
+      const snapshot = s.snapshotData || lessonsRef.current || [];
       const ids = [...new Set([
         ...(s.base || []).map((l) => l.id),
         ...snapshot.map((l) => l.id),
@@ -269,13 +286,16 @@ export default function Schedule({ user }) {
           })),
         });
       } catch (e) {
-        message.error('草稿写回失败：' + e.message);
+        message.error('快照写回失败：' + e.message);
         setBusy(false);
         return;
       } finally { setBusy(false); }
-      // 草稿已落库，本地暂存失效
-      try { localStorage.removeItem(draftKeyOf(activeSemesterId, myTeacherId)); } catch { /* 忽略 */ }
-      setStashed(null);
+      // 快照已落库，本地暂存失效
+      try {
+        localStorage.removeItem(snapshotKeyOf(activeSemesterId, myTeacherId));
+        localStorage.removeItem(legacyKeyOf(activeSemesterId, myTeacherId));
+      } catch { /* 忽略 */ }
+      setSnapshots([]);
     }
     sessionRef.current = null;
     setChanges(0);
@@ -284,13 +304,13 @@ export default function Schedule({ user }) {
   };
   const cancelEdit = () => {
     const n = sessionRef.current?.changes || 0;
-    const stashLoaded = !!sessionRef.current?.stashLoaded;
+    const snapshotLoaded = !!sessionRef.current?.snapshotLoaded;
     const exit = () => { sessionRef.current = null; setChanges(0); setEditing(false); };
-    if (!n && !stashLoaded) { exit(); return; }
+    if (!n && !snapshotLoaded) { exit(); return; }
     modal.confirm({
       title: '放弃本次编辑？',
-      content: stashLoaded
-        ? '当前课表已被本地草稿覆盖。取消后课表将回到进入编辑前的状态，继续？'
+      content: snapshotLoaded
+        ? '当前课表已被本地快照覆盖。取消后课表将回到进入编辑前的状态，继续？'
         : `本次编辑共 ${n} 处改动。取消后课表将回到进入编辑前的状态：新增的课程会被删除，被修改、被删除的课程会恢复。`,
       okText: '放弃改动并退出', cancelText: '继续编辑', okButtonProps: { danger: true },
       onOk: async () => {
@@ -299,13 +319,13 @@ export default function Schedule({ user }) {
         const ids = [...new Set([
           ...lessonsRef.current.map((l) => l.id),
           ...(sessionRef.current?.createdIds || []),
-          ...(sessionRef.current?.stashSnapshot || []).map((l) => l.id),
+          ...(sessionRef.current?.snapshotData || []).map((l) => l.id),
           ...base.map((l) => l.id),
         ])];
         setBusy(true);
         try {
           await api.restoreLessons({ ids, lessons: base });
-          // 先退出会话再 load，避免 load 仍以草稿快照为数据源
+          // 先退出会话再 load，避免 load 仍以快照为数据源
           exit();
           await load();
           message.success('已取消本次编辑，课表已恢复');
@@ -316,8 +336,14 @@ export default function Schedule({ user }) {
     });
   };
 
-  // ---------- 本地暂存草稿（按学期 + 教师） ----------
-  const currentDraftKey = () => draftKeyOf(activeSemesterId, myTeacherId);
+  // ---------- 本地暂存快照（按学期 + 教师） ----------
+  const currentSnapshotKey = () => snapshotKeyOf(activeSemesterId, myTeacherId);
+  const currentKeys = () => [currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId)];
+  const clearSnapshotStorage = () => {
+    currentKeys().forEach((k) => { try { localStorage.removeItem(k); } catch { /* 忽略 */ } });
+    setSnapshots([]);
+    setSnapshotListOpen(false);
+  };
 
   // 一键重置：与小程序同一弹窗逻辑，确认后服务端即时删课，本地直接回到已保存状态
   const openReset = () => {
@@ -338,14 +364,13 @@ export default function Schedule({ user }) {
         from, to,
         teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
       });
-      // 重置即已保存：清掉编辑会话与本地草稿，刷新后保持只读已保存态
+      // 重置即已保存：清掉编辑会话与本地快照，刷新后保持只读已保存态
       sessionRef.current = null;
       setChanges(0);
       setEditing(false);
       setEditor(null);
       setPendingNew(null);
-      try { localStorage.removeItem(currentDraftKey()); } catch { /* 忽略 */ }
-      setStashed(null);
+      clearSnapshotStorage();
       setResetModal(false);
       await load();
       message.success(`已重置 ${from} ~ ${to} 的课表`);
@@ -354,17 +379,29 @@ export default function Schedule({ user }) {
     } finally { setBusy(false); }
   };
 
-  const stashDraft = async () => {
+  const persistSnapshots = (list) => {
+    const capped = list.slice(0, SNAPSHOT_LIMIT);
+    try {
+      localStorage.setItem(currentSnapshotKey(), JSON.stringify(capped));
+      // 写入新 key 后清掉旧 key，避免删完新快照又从旧 key 冒出来
+      localStorage.removeItem(legacyKeyOf(activeSemesterId, myTeacherId));
+    } catch { /* 忽略 */ }
+    setSnapshots(capped);
+    return capped;
+  };
+
+  const saveSnapshot = async () => {
     if (!activeSemesterId) { message.warning('请先选择学期'); return; }
     if (!editing || !sessionRef.current?.changes) { message.info('当前没有待暂存的改动'); return; }
     setBusy(true);
     try {
       // 存整个学期（含未提交改动）作为快照：按重复规则排到后面日期的课程也要一起保存，
-      // 否则载入草稿时只剩下当前窗口里的第一节课。
+      // 否则载入快照时只剩下当前窗口里的第一节课。
       const all = await fetchAllSemesterLessons();
       const now = new Date();
       const p2 = (n) => String(n).padStart(2, '0');
-      const payload = {
+      const item = {
+        id: `${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
         savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
         semesterId: activeSemesterId,
         semesterName: activeSem?.name || '',
@@ -373,22 +410,30 @@ export default function Schedule({ user }) {
         template: { ...template },
         changes: sessionRef.current.changes,
       };
-      localStorage.setItem(currentDraftKey(), JSON.stringify(payload));
-      setStashed(payload);
-      message.success('已存为本地草稿');
+      const list = persistSnapshots([item, ...readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId))]);
+      message.success(list.length >= SNAPSHOT_LIMIT
+        ? `已存为快照，当前已满 ${SNAPSHOT_LIMIT} 份（最早一份已覆盖）`
+        : '已存为本地快照');
     } catch (e) {
       message.error('暂存失败：' + e.message);
     } finally { setBusy(false); }
   };
 
-  const loadStashed = () => {
+  // 打开快照列表：只读态也能查看，点列表内的「载入」才真正载入
+  const openSnapshotList = () => {
     if (!canEdit) { message.info('当前账号没有排课权限'); return; }
-    const d = readStash(currentDraftKey());
-    if (!d) { message.warning('草稿已不存在'); setStashed(null); return; }
+    const list = readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId));
+    if (!list.length) { message.warning('暂无快照'); setSnapshots([]); return; }
+    setSnapshots(list);
+    setSnapshotListOpen(true);
+  };
+
+  const loadSnapshot = (item) => {
+    setSnapshotListOpen(false);
     const apply = async () => {
       setBusy(true);
       try {
-        const snapshot = (d.lessons || []).map((l) => ({
+        const snapshot = (item.lessons || []).map((l) => ({
           ...l, students: Array.isArray(l.students) ? l.students : [],
         }));
         // base 保持为当前库状态（整个学期）：载入的快照只是暂时覆盖本地视图，
@@ -400,33 +445,33 @@ export default function Schedule({ user }) {
           base,
           changes: 0,
           createdIds: sessionRef.current?.createdIds || [],
-          stashLoaded: true,
-          stashSnapshot: snapshot,
+          snapshotLoaded: true,
+          snapshotData: snapshot,
         };
-        // 确认载入即清空此前所有改动计数，当前课表完全以草稿快照为准。
+        // 确认载入即清空此前所有改动计数，当前课表完全以快照为准。
         setChanges(0);
         setLessons(snapshot.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo));
-        if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
+        if (item.template) setTemplate((t) => ({ ...t, ...item.template }));
         setPendingNew(null);
         setEditor(null);
         setEditing(true);
-        message.success('已载入草稿（暂未写库，点「完成编辑」保存）');
+        message.success('已载入快照（暂未写库，点「完成编辑」保存）');
       } catch (e) {
-        message.error('载入草稿失败：' + e.message);
+        message.error('载入快照失败：' + e.message);
       } finally { setBusy(false); }
     };
     if (sessionRef.current?.changes) {
       modal.confirm({
-        title: '载入草稿', content: '载入将覆盖当前未完成的编辑改动，继续？',
+        title: '载入快照', content: '载入将覆盖当前未完成的编辑改动，继续？',
         okText: '载入', cancelText: '取消', onOk: apply,
       });
     } else apply();
   };
 
-  const removeStashed = () => {
-    try { localStorage.removeItem(currentDraftKey()); } catch { /* 忽略 */ }
-    setStashed(null);
-    message.success('已删除本地草稿');
+  const removeSnapshot = (id) => {
+    const next = persistSnapshots(readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId)).filter((s) => s.id !== id));
+    if (!next.length) setSnapshotListOpen(false);
+    message.success(next.length ? '已删除该快照' : '已删除最后一个快照');
   };
 
   const mutate = async (label, fn) => {
@@ -434,12 +479,12 @@ export default function Schedule({ user }) {
     try {
       const res = await fn();
       const s = sessionRef.current;
-      // 草稿载入期间继续编辑：改动已即时写库，把当前窗口的服务端最新状态同步进草稿快照，
-      // 这样 load() 从快照过滤时能看到新改动，窗口外（重复课程）仍保持草稿内容。
-      if (s?.stashLoaded) {
+      // 快照载入期间继续编辑：改动已即时写库，把当前窗口的服务端最新状态同步进快照，
+      // 这样 load() 从快照过滤时能看到新改动，窗口外（重复课程）仍保持快照内容。
+      if (s?.snapshotLoaded) {
         const fresh = await api.lessons({ from: rangeFrom, to: rangeTo });
-        s.stashSnapshot = [
-          ...(s.stashSnapshot || []).filter((l) => l.slot_date < rangeFrom || l.slot_date > rangeTo),
+        s.snapshotData = [
+          ...(s.snapshotData || []).filter((l) => l.slot_date < rangeFrom || l.slot_date > rangeTo),
           ...(fresh || []),
         ];
       }
@@ -811,16 +856,15 @@ export default function Schedule({ user }) {
         </div>
       )}
 
-      {/* 本地暂存草稿提示条：检测到当前学期草稿时出现 */}
-      {stashed && canEdit && (
-        <div className="sc-stash-bar sc-noprint">
-          <span className="sc-stash-text">
-            <b>检测到本地草稿</b>
-            <span>{stashed.semesterName || ''} · {stashed.savedAt || ''} · {stashed.changes || 0} 处改动 · 可直接载入，载入后自动进入编辑态</span>
+      {/* 本地快照提示条：当前学期存有快照时出现，点「载入快照」打开列表选择 */}
+      {snapshots.length > 0 && canEdit && (
+        <div className="sc-snapshot-bar sc-noprint">
+          <span className="sc-snapshot-text">
+            <b>检测到本地快照</b>
+            <span>{snapshots.length} / {SNAPSHOT_LIMIT} 份 · 最新 {snapshots[0].savedAt || ''} · 点「载入快照」选择</span>
           </span>
-          <Button size="small" type="primary" onClick={loadStashed}
-            title="无需先点「编辑课表」，载入后会自动进入编辑态；点「完成编辑」才会写库">载入草稿</Button>
-          <Button size="small" danger onClick={removeStashed}>删除草稿</Button>
+          <Button size="small" type="primary" onClick={openSnapshotList}
+            title="无需先点「编辑课表」，选中快照后自动进入编辑态；点「完成编辑」才会写库">载入快照</Button>
         </div>
       )}
 
@@ -870,9 +914,9 @@ export default function Schedule({ user }) {
                     title={changes ? `撤销本次 ${changes} 处改动，回到进入编辑前的状态` : '退出编辑，不保留改动'}>
                     撤销改动
                   </Button>
-                  <Button icon={<SaveOutlined />} onClick={stashDraft} disabled={busy}
+                  <Button icon={<SaveOutlined />} onClick={saveSnapshot} disabled={busy}
                     title="把当前改动暂存到本机浏览器，按学期保存，不写库">
-                    存为草稿
+                    存为快照
                   </Button>
                   <Button type="primary" icon={<CheckOutlined />} onClick={finishEdit} disabled={busy}
                     title="保留本次编辑的全部改动并退出编辑">
@@ -925,6 +969,26 @@ export default function Schedule({ user }) {
           onCancel={closeEditor} onSubmit={submitEditor}
           onDelete={handleDelete} onDeleteSeries={handleDeleteSeries} />
       )}
+
+      {/* 本地快照列表：最多 3 份，选中一份载入（暂时覆盖课表，点「完成编辑」写库） */}
+      <Modal open={snapshotListOpen} title={`本地快照（${snapshots.length} / ${SNAPSHOT_LIMIT}）`}
+        width={520} footer={null} onCancel={() => setSnapshotListOpen(false)}>
+        <div className="sc-snapshot-tip">快照保存在本机浏览器，按学期隔离；载入后课表暂时以该快照为准，点「完成编辑」才会写库。</div>
+        <div className="sc-snapshot-list">
+          {snapshots.map((s, idx) => (
+            <div className="sc-snapshot-item" key={s.id || idx}>
+              <div className="sc-snapshot-meta">
+                <b>快照 {idx + 1}{idx === 0 ? ' · 最新' : ''}</b>
+                <span>{s.savedAt || ''} · {s.changes || 0} 处改动 · {(s.lessons || []).length} 节课</span>
+              </div>
+              <Space size={4}>
+                <Button size="small" type="primary" onClick={() => loadSnapshot(s)}>载入</Button>
+                <Button size="small" danger onClick={() => removeSnapshot(s.id)}>删除</Button>
+              </Space>
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       {/* 课表设置：时间范围 / 布局 / 显示项 */}
       {/* 一键重置：与小程序一致——本学期 / 自定义日期范围，确认后立即写库并退出编辑 */}
