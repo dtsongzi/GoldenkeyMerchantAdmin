@@ -63,6 +63,16 @@
 }
 .sc-alert b { color: var(--sc-warn); }
 
+/* 本地暂存草稿提示条 */
+.sc-stash-bar {
+  display: flex; align-items: center; gap: 8px; background: #fbf7e8;
+  border: 1px solid #e6d9a8; color: #6f6320; border-radius: 10px;
+  padding: 8px 14px; margin-bottom: 10px; font-size: 13px;
+}
+.sc-stash-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sc-stash-text b { color: #7a6a20; }
+.sc-stash-text span { color: #9a8a50; font-size: 12px; }
+
 /* ---------- 工具栏 ---------- */
 .sc-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .sc-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }

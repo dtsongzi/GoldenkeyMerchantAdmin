@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import {
   LeftOutlined, RightOutlined, EditOutlined, CheckOutlined, CloseOutlined,
-  DownloadOutlined, PrinterOutlined, SettingOutlined,
+  DownloadOutlined, PrinterOutlined, SettingOutlined, SaveOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
@@ -22,6 +22,19 @@ const SETTINGS_KEY = 'gk_schedule_settings';
 const loadSettings = () => {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; }
   catch { return { ...DEFAULT_SETTINGS }; }
+};
+
+// 本地暂存草稿：以「学期」为单位存浏览器（小程序端对应 wx storage），按教师隔离。
+// 存的是编辑会话快照（整批 lessons + 模板），载入时暂时覆盖课表，点「完成编辑」才写库。
+const DRAFT_KEY_PREFIX = 'gk_schedule_draft_';
+const draftKeyOf = (semesterId, teacherId) => `${DRAFT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
+const readStash = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    return d && Array.isArray(d.lessons) ? d : null;
+  } catch { return null; }
 };
 const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
 
@@ -86,6 +99,8 @@ export default function Schedule({ user }) {
   };
   const [editor, setEditor] = useState(null);
   const [editorKey, setEditorKey] = useState(0);
+  // 本地暂存草稿：切学期/加载后检测当前学期是否已有草稿，供顶部提示条展示
+  const [stashed, setStashed] = useState(null);
   // 拖拽新建的草稿：弹窗期间在画布上画轮廓，并置灰「保存后会被替换」的冲突课
   const [pendingNew, setPendingNew] = useState(null);
   const [conflictModal, setConflictModal] = useState(false);
@@ -187,6 +202,12 @@ export default function Schedule({ user }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date]);
 
+  // 当前学期/教师变化时检测本地暂存草稿
+  useEffect(() => {
+    if (!activeSemesterId) { setStashed(null); return; }
+    setStashed(readStash(draftKeyOf(activeSemesterId, myTeacherId)));
+  }, [activeSemesterId, myTeacherId]);
+
   useEffect(() => {
     const close = () => setCtx(null);
     window.addEventListener('click', close);
@@ -217,7 +238,31 @@ export default function Schedule({ user }) {
     setChanges(0);
     setEditing(true);
   };
-  const finishEdit = () => {
+  const finishEdit = async () => {
+    // 载入过本地草稿：草稿只暂时覆盖了本地视图，这里一次性写回库
+    const s = sessionRef.current;
+    if (s?.stashLoaded) {
+      const ids = [...new Set([
+        ...(s.base || []).map((l) => l.id),
+        ...(lessonsRef.current || []).map((l) => l.id),
+      ])];
+      setBusy(true);
+      try {
+        await api.restoreLessons({
+          ids,
+          lessons: (lessonsRef.current || []).map((r) => ({
+            ...r, studentIds: (r.students || []).map((x) => x.id),
+          })),
+        });
+      } catch (e) {
+        message.error('草稿写回失败：' + e.message);
+        setBusy(false);
+        return;
+      } finally { setBusy(false); }
+      // 草稿已落库，本地暂存失效
+      try { localStorage.removeItem(draftKeyOf(activeSemesterId, myTeacherId)); } catch { /* 忽略 */ }
+      setStashed(null);
+    }
     sessionRef.current = null;
     setChanges(0);
     setEditing(false);
@@ -249,6 +294,65 @@ export default function Schedule({ user }) {
         } finally { setBusy(false); }
       },
     });
+  };
+
+  // ---------- 本地暂存草稿（按学期 + 教师） ----------
+  const currentDraftKey = () => draftKeyOf(activeSemesterId, myTeacherId);
+
+  const stashDraft = () => {
+    if (!activeSemesterId) { message.warning('请先选择学期'); return; }
+    if (!editing || !sessionRef.current?.changes) { message.info('当前没有待暂存的改动'); return; }
+    const now = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const payload = {
+      savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
+      semesterId: activeSemesterId,
+      semesterName: activeSem?.name || '',
+      // 存整批当前课表（含未提交改动）作为快照
+      lessons: (lessonsRef.current || []).map((r) => ({ ...r, studentIds: (r.students || []).map((s) => s.id) })),
+      template: { ...template },
+      changes: sessionRef.current.changes,
+    };
+    try {
+      localStorage.setItem(currentDraftKey(), JSON.stringify(payload));
+      setStashed(payload);
+      message.success('已存为本地草稿');
+    } catch { message.error('暂存失败：浏览器存储不可用'); }
+  };
+
+  const loadStashed = () => {
+    if (!editing) { message.info('请先点「编辑课表」'); return; }
+    const d = readStash(currentDraftKey());
+    if (!d) { message.warning('草稿已不存在'); setStashed(null); return; }
+    const apply = () => {
+      // base 保持为当前库状态：载入的快照只是「暂时覆盖」本地视图，
+      // 教师点「完成编辑」时才把快照批量写回库（走 restoreLessons）。
+      const base = sessionRef.current?.base || snapshotAll();
+      sessionRef.current = {
+        base,
+        changes: (sessionRef.current?.changes || 0) + 1,
+        createdIds: sessionRef.current?.createdIds || [],
+        stashLoaded: true,
+      };
+      setChanges(sessionRef.current.changes);
+      setLessons(d.lessons.map((l) => ({ ...l, students: (l.studentIds || []).map((id) => ({ id })) })));
+      if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
+      setPendingNew(null);
+      setEditor(null);
+      message.success('已载入草稿（暂未写库，点「完成编辑」保存）');
+    };
+    if (sessionRef.current?.changes) {
+      modal.confirm({
+        title: '载入草稿', content: '载入将覆盖当前未完成的编辑改动，继续？',
+        okText: '载入', cancelText: '取消', onOk: apply,
+      });
+    } else apply();
+  };
+
+  const removeStashed = () => {
+    try { localStorage.removeItem(currentDraftKey()); } catch { /* 忽略 */ }
+    setStashed(null);
+    message.success('已删除本地草稿');
   };
 
   const mutate = async (label, fn) => {
@@ -671,6 +775,18 @@ export default function Schedule({ user }) {
         </div>
       )}
 
+      {/* 本地暂存草稿提示条：检测到当前学期草稿时出现 */}
+      {stashed && canEdit && (
+        <div className="sc-stash-bar sc-noprint">
+          <span className="sc-stash-text">
+            <b>检测到本地草稿</b>
+            <span>{stashed.semesterName || ''} · {stashed.savedAt || ''} · {stashed.changes || 0} 处改动</span>
+          </span>
+          <Button size="small" type="primary" onClick={loadStashed}>载入草稿</Button>
+          <Button size="small" danger onClick={removeStashed}>删除草稿</Button>
+        </div>
+      )}
+
       {/* 冲突汇总条 */}
       {conflictCount > 0 && settings.showConflictBar !== false && (
         <div className="sc-alert sc-noprint">
@@ -722,8 +838,12 @@ export default function Schedule({ user }) {
               ) : (
                 <>
                   <Button icon={<CloseOutlined />} onClick={cancelEdit} disabled={busy}
-                    title={changes ? `放弃本次 ${changes} 处改动，回到进入编辑前的状态` : '退出编辑，不保留改动'}>
-                    取消编辑
+                    title={changes ? `撤销本次 ${changes} 处改动，回到进入编辑前的状态` : '退出编辑，不保留改动'}>
+                    撤销改动
+                  </Button>
+                  <Button icon={<SaveOutlined />} onClick={stashDraft} disabled={busy}
+                    title="把当前改动暂存到本机浏览器，按学期保存，不写库">
+                    存为草稿
                   </Button>
                   <Button type="primary" icon={<CheckOutlined />} onClick={finishEdit} disabled={busy}
                     title="保留本次编辑的全部改动并退出编辑">
