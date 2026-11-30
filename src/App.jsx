@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Layout, Menu, Button, Typography, Badge } from 'antd';
-import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined } from '@ant-design/icons';
+import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined } from '@ant-design/icons';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Courses from './pages/Courses.jsx';
@@ -13,6 +13,7 @@ import Teachers from './pages/Teachers.jsx';
 import Checkins from './pages/Checkins.jsx';
 import Semesters from './pages/Semesters.jsx';
 import Classrooms from './pages/Classrooms.jsx';
+import Logs from './pages/Logs.jsx';
 import { api, currentUser } from './api.js';
 
 const { Sider, Content } = Layout;
@@ -39,6 +40,7 @@ function Shell({ user, onLogout, children }) {
     { key: '/schedule', icon: <CalendarOutlined />, label: '排课管理' },
     { key: '/records', icon: <FileTextOutlined />, label: '上课记录' },
     { key: '/checkins', icon: <CheckCircleOutlined />, label: '课程打卡' },
+    { key: '/logs', icon: <BugOutlined />, label: '错误日志', adminOnly: true },
   ];
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -126,6 +128,12 @@ export default function App() {
       <Route path="/schedule" element={<Shell user={user} onLogout={logout}><Schedule user={user} /></Shell>} />
       <Route path="/records" element={<Shell user={user} onLogout={logout}><Records user={user} /></Shell>} />
       <Route path="/checkins" element={<Shell user={user} onLogout={logout}><Checkins user={user} /></Shell>} />
+      <Route
+        path="/logs"
+        element={user?.role === 'admin'
+          ? <Shell user={user} onLogout={logout}><Logs /></Shell>
+          : <Navigate to="/dashboard" replace />}
+      />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );

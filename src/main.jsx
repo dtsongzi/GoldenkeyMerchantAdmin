@@ -6,7 +6,29 @@ import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import App from './App.jsx';
+import { reportFrontendError } from './api.js';
 import './styles.css';
+
+// 全局前端错误上报：JS 异常 / 未处理的 Promise / 静态资源加载失败
+window.addEventListener('error', (e) => {
+  if (e.message) {
+    reportFrontendError({ message: e.message, stack: `${e.filename || ''}:${e.lineno || 0}:${e.colno || 0}`, url: e.filename || window.location.href });
+  } else if (e.target && e.target !== window && (e.target.src || e.target.href)) {
+    reportFrontendError({
+      message: `资源加载失败：${e.target.src || e.target.href}`,
+      level: 'warn', url: window.location.href,
+    });
+  }
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const reason = e && e.reason;
+  const err = reason instanceof Error ? reason : null;
+  reportFrontendError({
+    message: `未处理的 Promise 异常：${err ? err.message : String(reason || '')}`,
+    stack: err ? err.stack : '',
+    url: window.location.href,
+  });
+});
 
 dayjs.locale('zh-cn');
 

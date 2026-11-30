@@ -19,8 +19,42 @@ async function request(path, options = {}) {
     throw new Error('登录已失效，请重新登录');
   }
   const data = await res.json().catch(() => ({}));
+  // 后端 5xx 自动上报，管理员能在「错误日志」里看到接口异常
+  if (res.status >= 500) {
+    reportFrontendError({
+      message: `接口 ${path} 返回 HTTP ${res.status}`,
+      url: `${BASE}${path}`,
+      details: JSON.stringify({ status: res.status, method: options.method || 'GET', error: data.error || '' }),
+    });
+  }
   if (!res.ok) throw new Error(data.error || '请求失败');
   return data;
+}
+
+// 前端错误上报：独立 fetch，不走 request()，避免上报失败时递归触发自己的错误捕获
+const reported = new Map();
+export function reportFrontendError({ message, stack, url, details, level = 'error' }) {
+  try {
+    const now = Date.now();
+    const text = String(message || '');
+    if (!text) return;
+    // 同一错误 8 秒内只报一次，避免循环报错刷屏
+    if (now - (reported.get(text) || 0) < 8000) return;
+    reported.set(text, now);
+    if (reported.size > 200) reported.clear();
+    const user = currentUser();
+    fetch(`${BASE}/logs/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'admin', level, message: text.slice(0, 2000),
+        stack: String(stack || '').slice(0, 8000),
+        url: url || window.location.href,
+        details: details == null ? '' : details,
+        role: user?.role || '', userId: user?.username || '',
+      }),
+    }).catch(() => {});
+  } catch { /* 上报失败绝不能影响页面 */ }
 }
 
 function qs(obj) {
@@ -95,6 +129,10 @@ export const api = {
   courseHours: (q = {}) => request('/admin/course-hours' + qs(q)),
   updateCourseHours: (memberId, courseId, body) =>
     request(`/admin/course-hours/${memberId}/${courseId}`, { method: 'PUT', body: JSON.stringify(body) }),
+
+  // 错误日志（仅管理员）
+  errorLogs: (q = {}) => request('/admin/logs' + qs(q)),
+  clearErrorLogs: (before) => request('/admin/logs' + (before ? `?before=${before}` : ''), { method: 'DELETE' }),
 
   // 教师课程打卡
   checkinLessons: (q = {}) => request('/checkins/lessons' + qs(q)),
