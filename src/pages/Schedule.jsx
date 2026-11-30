@@ -308,8 +308,8 @@ export default function Schedule({ user }) {
       savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
       semesterId: activeSemesterId,
       semesterName: activeSem?.name || '',
-      // 存整批当前课表（含未提交改动）作为快照
-      lessons: (lessonsRef.current || []).map((r) => ({ ...r, studentIds: (r.students || []).map((s) => s.id) })),
+      // 存整批当前课表（含未提交改动）作为快照；保留完整学生信息，载入后可直接写回
+      lessons: (lessonsRef.current || []).map((r) => ({ ...r, students: (r.students || []).map((s) => ({ ...s })) })),
       template: { ...template },
       changes: sessionRef.current.changes,
     };
@@ -335,7 +335,7 @@ export default function Schedule({ user }) {
         stashLoaded: true,
       };
       setChanges(sessionRef.current.changes);
-      setLessons(d.lessons.map((l) => ({ ...l, students: (l.studentIds || []).map((id) => ({ id })) })));
+      setLessons(d.lessons.map((l) => ({ ...l, students: Array.isArray(l.students) ? l.students : [] })));
       if (d.template) setTemplate((t) => ({ ...t, ...d.template }));
       setPendingNew(null);
       setEditor(null);
