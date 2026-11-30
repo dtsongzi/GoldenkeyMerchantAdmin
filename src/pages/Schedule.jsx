@@ -381,7 +381,9 @@ export default function Schedule({ user }) {
 
   const saveSnapshot = async () => {
     if (!activeSemesterId) { message.warning('请先选择学期'); return; }
-    if (!editing || !sessionRef.current?.changes) { message.info('当前没有待暂存的改动'); return; }
+    // 快照保存的是当前整张课表，不依赖「是否有未提交改动」：载入快照后改动计数会归零，
+    // 此时再点存为快照也应能新增一份。
+    if (!editing) { message.info('请先进入编辑课表'); return; }
     setBusy(true);
     try {
       // 存整个学期（含未提交改动）作为快照：按重复规则排到后面日期的课程也要一起保存，
@@ -397,12 +399,11 @@ export default function Schedule({ user }) {
         // 保留完整学生信息，载入后可直接写回
         lessons: all,
         template: { ...template },
-        changes: sessionRef.current.changes,
+        changes: sessionRef.current?.changes || 0,
       };
       const list = persistSnapshots([item, ...readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId))]);
-      message.success(list.length >= SNAPSHOT_LIMIT
-        ? `已存为快照，当前已满 ${SNAPSHOT_LIMIT} 份（最早一份已覆盖）`
-        : '已存为本地快照');
+      message.success(`已存为本地快照（当前 ${list.length} / ${SNAPSHOT_LIMIT} 份）`
+        + (list.length >= SNAPSHOT_LIMIT ? '，最早一份已覆盖' : ''));
     } catch (e) {
       message.error('暂存失败：' + e.message);
     } finally { setBusy(false); }
