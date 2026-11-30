@@ -38,6 +38,7 @@ export const LESSON_STATUS = [
 // 课程重复规则：创建后按当前学期范围向后顺延（往前的日期不碰）
 export const REPEAT_OPTIONS = [
   { value: 'none', label: '不重复' },
+  { value: 'daily', label: '每天重复' },
   { value: 'weekly', label: '每周重复' },
   { value: 'monthly', label: '每月重复' },
 ];

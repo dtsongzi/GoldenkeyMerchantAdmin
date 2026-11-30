@@ -7,7 +7,6 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, StarFilled } from '@ant-des
 import { api } from '../api.js';
 
 const { RangePicker } = DatePicker;
-const TERM = { 1: '上学期', 2: '下学期' };
 
 export default function Semesters() {
   const { message } = AntApp.useApp();
@@ -28,13 +27,13 @@ export default function Semesters() {
   const openNew = () => {
     setEditing(null);
     form.resetFields();
-    form.setFieldsValue({ term: 1, status: 1, is_current: false });
+    form.setFieldsValue({ status: 1, is_current: false });
     setOpen(true);
   };
   const openEdit = (r) => {
     setEditing(r);
     form.setFieldsValue({
-      name: r.name, term: r.term, status: r.status, is_current: !!r.is_current, remark: r.remark,
+      name: r.name, status: r.status, is_current: !!r.is_current, remark: r.remark,
       range: r.start_date && r.end_date ? [dayjs(r.start_date), dayjs(r.end_date)] : null,
     });
     setOpen(true);
@@ -42,7 +41,7 @@ export default function Semesters() {
   const submit = async () => {
     const v = await form.validateFields();
     const body = {
-      name: v.name.trim(), term: Number(v.term), status: v.status ? 1 : 0,
+      name: v.name.trim(), status: v.status ? 1 : 0,
       is_current: !!v.is_current, remark: v.remark || '',
       start_date: v.range[0].format('YYYY-MM-DD'),
       end_date: v.range[1].format('YYYY-MM-DD'),
@@ -71,7 +70,6 @@ export default function Semesters() {
         {r.is_current === 1 && <Tag color="green" icon={<StarFilled />}>当前</Tag>}
       </Space>
     ) },
-    { title: '学期', dataIndex: 'term', key: 'term', width: 90, render: (v) => TERM[v] || '-' },
     { title: '日期范围', key: 'range', render: (_, r) => `${r.start_date} ~ ${r.end_date}` },
     { title: '课次数', dataIndex: 'lesson_count', key: 'lesson_count', width: 90, render: (v) => v ?? 0 },
     { title: '状态', dataIndex: 'status', key: 'status', width: 90,
@@ -94,7 +92,7 @@ export default function Semesters() {
     <div>
       <Typography.Title level={4}>学期管理</Typography.Title>
       <Typography.Paragraph type="secondary">
-        每年分上下两个学期，由管理员创建并指定日期范围。排课只能落在某个学期范围内，不能跨学期排课；学员预约页会自动展示「当前学期」标签。
+        由管理员填写完整学期名称（如 2026-2027学年上学期）并指定日期范围。排课只能落在某个学期范围内，不能跨学期排课；学员预约页会自动展示「当前学期」标签。
       </Typography.Paragraph>
       <Space style={{ marginBottom: 16 }}>
         <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>新建学期</Button>
@@ -105,11 +103,9 @@ export default function Semesters() {
       <Modal open={open} title={editing ? '编辑学期' : '新建学期'} onCancel={() => setOpen(false)}
         onOk={submit} okText="保存" cancelText="取消" destroyOnClose>
         <Form form={form} layout="vertical" preserve={false}>
-          <Form.Item name="name" label="学期名称" rules={[{ required: true, message: '请填写学期名称' }]}>
+          <Form.Item name="name" label="学期名称" rules={[{ required: true, message: '请填写完整学期名称' }]}
+            extra="请直接填写完整名称，例如：2026-2027学年上学期">
             <Input placeholder="如：2026-2027学年上学期" />
-          </Form.Item>
-          <Form.Item name="term" label="学期" rules={[{ required: true }]}>
-            <Select options={[{ value: 1, label: '上学期' }, { value: 2, label: '下学期' }]} />
           </Form.Item>
           <Form.Item name="range" label="日期范围" rules={[{ required: true, message: '请选择起止日期' }]}>
             <RangePicker style={{ width: '100%' }} format="YYYY-MM-DD" />

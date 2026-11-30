@@ -409,6 +409,15 @@ export default function Schedule({ user }) {
   const repeatDatesAfter = (baseDate, repeat) => {
     if (repeat === 'none' || !activeSem) return [];
     const out = [];
+    if (repeat === 'daily') {
+      let d = addDays(parseLocal(baseDate), 1);
+      while (fmt(d) <= activeSem.end_date && out.length < 400) {
+        const s = fmt(d);
+        if (s >= activeSem.start_date) out.push(s);
+        d = addDays(d, 1);
+      }
+      return out;
+    }
     if (repeat === 'weekly') {
       let d = addDays(parseLocal(baseDate), 7);
       while (fmt(d) <= activeSem.end_date && out.length < 200) {
