@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  Tabs, Table, Tag, Button, Space, Typography, Card, DatePicker, Select, Statistic, Row, Col, App as AntApp,
+  Tabs, Table, Tag, Button, Space, Typography, Card, DatePicker, Select, Statistic, Row, Col,
+  Modal, Checkbox, Empty, Spin, App as AntApp,
 } from 'antd';
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
@@ -14,7 +15,7 @@ function LessonStatus({ s }) {
   return <Tag>{s}</Tag>;
 }
 
-/** 打卡模块：展示教师课程（只读），仅当天课程显示打卡按钮 */
+/** 打卡模块：展示教师课程（只读）；学员名单可点击切换，未指定学员时打卡按钮置灰 */
 function CheckinPanel({ user, isAdmin, teachers }) {
   const { message, modal } = AntApp.useApp();
   // 默认按当前学期查课；没有当前学期时退回前后 30 天（与小程序打卡页一致）
@@ -23,6 +24,10 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   const [teacherId, setTeacherId] = useState(isAdmin ? undefined : (user?.teacherId || undefined));
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(false);
+  // 学员切换弹窗：点击学员名单（或「未指定学员 >>」）打开，确定仅更新名单，不触发打卡
+  const [picker, setPicker] = useState({
+    open: false, row: null, loading: false, saving: false, selected: [], options: [],
+  });
 
   const load = (nextRange = range) => {
     const q = {
@@ -48,7 +53,59 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     /* eslint-disable-next-line */
   }, [teacherId]);
 
+  const studentNames = (r) => (r.students || []).map((s) => s.name).filter(Boolean);
+  const hasStudents = (r) => studentNames(r).length > 0;
+
+  // 打开切换学员弹窗：预选当前名单；已打卡课程锁定，需先撤销
+  const openStudentPicker = (row) => {
+    if (row.checked) {
+      message.info('已打卡课程请先撤销打卡后再修改学员');
+      return;
+    }
+    setPicker({
+      open: true, row, loading: true, saving: false,
+      selected: (row.students || []).map((s) => Number(s.id)).filter(Boolean), options: [],
+    });
+    const toOptions = (rows) => (Array.isArray(rows) ? rows : [])
+      .filter((m) => m && m.id != null)
+      .map((m) => ({ label: m.name || `学员${m.id}`, value: Number(m.id) }));
+    api.teacherMembers()
+      .then(toOptions)
+      .catch(() => api.teacherStudents().then(toOptions))
+      .then((options) => setPicker((p) => ({ ...p, options, loading: false })))
+      .catch(() => setPicker((p) => ({ ...p, loading: false })));
+  };
+
+  const closeStudentPicker = () => setPicker((p) => ({ ...p, open: false }));
+
+  const saveStudents = async () => {
+    if (!picker.row || picker.row.checked) {
+      message.info('已打卡课程请先撤销打卡后再修改学员');
+      return;
+    }
+    if (!picker.selected.length) {
+      message.warning('请至少选择一位学员');
+      return;
+    }
+    setPicker((p) => ({ ...p, saving: true }));
+    try {
+      await api.setLessonStudents(
+        picker.row.id,
+        picker.selected,
+        isAdmin ? (teacherId || picker.row.teacher_id) : undefined,
+      );
+      message.success('学员已更新');
+      setPicker((p) => ({ ...p, open: false, saving: false }));
+      load();
+    } catch (e) {
+      message.error(e.message || '学员更新失败');
+      setPicker((p) => ({ ...p, saving: false }));
+    }
+  };
+
   const doCheckin = (row, makeup) => {
+    if (!hasStudents(row)) return; // 未指定学员时按钮已置灰，这里只作兜底
+    setPicker((p) => ({ ...p, open: false })); // 先关学员弹窗，避免与打卡确认弹窗叠加
     modal.confirm({
       title: `确认${makeup ? '补打卡' : '打卡'}：${row.title || '课程'}？`,
       content: `${row.slot_date} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)} · ${row.teacher_name || ''}${makeup ? '（非当天课程，按补打卡记录）' : ''}`,
@@ -84,7 +141,29 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     { title: '琴房', dataIndex: 'classroom_name', key: 'classroom_name', render: (v) => v || '-' },
     {
       title: '学员', key: 'students', width: 160,
-      render: (_, r) => (r.students && r.students.length ? r.students.map((s) => s.name).join('、') : '-'),
+      render: (_, r) => {
+        const names = studentNames(r);
+        // 最多展示 2 个名字，其余用省略号；未打卡可点击切换，已打卡只读
+        const text = names.length ? `${names.slice(0, 2).join('、')}${names.length > 2 ? '…' : ''}` : '未指定学员 >>';
+        if (r.checked) {
+          return (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }} title="已打卡，需先撤销才能修改学员">
+              {text}
+            </Typography.Text>
+          );
+        }
+        return (
+          <Button
+            size="small"
+            type="link"
+            title="点击切换学员"
+            style={{ color: names.length ? '#7fa22a' : '#d46b08', fontWeight: 600, padding: 0 }}
+            onClick={() => openStudentPicker(r)}
+          >
+            {text}
+          </Button>
+        );
+      },
     },
     { title: '状态', dataIndex: 'lesson_status', key: 'lesson_status', width: 80, render: (v) => <LessonStatus s={v} /> },
     {
@@ -100,8 +179,8 @@ function CheckinPanel({ user, isAdmin, teachers }) {
             </Space>
           );
         }
-        if (r.canCheckin) return <Button size="small" type="primary" onClick={() => doCheckin(r, false)}>打卡</Button>;
-        if (r.canMakeup) return <Button size="small" onClick={() => doCheckin(r, true)}>补打卡</Button>;
+        if (r.canCheckin) return <Button size="small" type="primary" disabled={!hasStudents(r)} onClick={() => doCheckin(r, false)}>打卡</Button>;
+        if (r.canMakeup) return <Button size="small" disabled={!hasStudents(r)} onClick={() => doCheckin(r, true)}>补打卡</Button>;
         return (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {r.inCurrentSemester === false ? '非当前学期' : '—'}
@@ -114,7 +193,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程（只读）；可手动调整日期范围。仅当前学期、状态正常且已指定学员的课程可打卡：当天显示「打卡」，非当天显示「补打卡」。两者除展示与管理员统计外规则完全一致，均累加学员已上课时。
+        默认展示当前学期内的课程（只读）；可手动调整日期范围。未打卡课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已打卡课程名单锁定，需先撤销打卡才能修改。仅当前学期、状态正常的课程可打卡：当天显示「打卡」，非当天显示「补打卡」。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
@@ -129,6 +208,39 @@ function CheckinPanel({ user, isAdmin, teachers }) {
       <Table rowKey="id" dataSource={list} columns={columns} loading={loading} size="small"
         pagination={{ pageSize: 15, showSizeChanger: false }} scroll={{ x: 1000 }}
         locale={{ emptyText: '所选区间暂无课程' }} />
+
+      <Modal
+        title="切换学员"
+        open={picker.open}
+        okText="确定"
+        cancelText="取消"
+        confirmLoading={picker.saving}
+        onCancel={closeStudentPicker}
+        onOk={saveStudents}
+        destroyOnClose
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          {picker.row
+            ? `${picker.row.slot_date} ${String(picker.row.start_time).slice(0, 5)}–${String(picker.row.end_time).slice(0, 5)} · ${picker.row.title || '课程'}`
+            : ''}
+        </Typography.Paragraph>
+        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 10 }}>
+          可多选，已选 {picker.selected.length} 人
+        </Typography.Text>
+        {picker.loading ? (
+          <div style={{ textAlign: 'center', padding: 24 }}><Spin /></div>
+        ) : picker.options.length ? (
+          <Checkbox.Group
+            options={picker.options}
+            value={picker.selected}
+            onChange={(v) => setPicker((p) => ({ ...p, selected: v.map(Number) }))}
+            style={{ display: 'grid', gap: 8, maxHeight: 320, overflowY: 'auto' }}
+          />
+        ) : <Empty description="暂无可选学员" />}
+        <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0', fontSize: 12 }}>
+          确定后仅更新本节课学员名单，不触发打卡；已打卡课程需先撤销打卡才能修改。
+        </Typography.Paragraph>
+      </Modal>
     </>
   );
 }

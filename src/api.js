@@ -103,6 +103,8 @@ export const api = {
   // 学生
   listMembers: () => request('/admin/members'),
   teacherStudents: () => request('/teacher/students'),
+  // 教师 / 管理员可选学员精简列表（打卡页切换学员用）
+  teacherMembers: () => request('/app/teacher/members'),
   studentDetail: (id) => request(`/admin/members/${id}/detail`),
   teacherStudentDetail: (id) => request(`/teacher/students/${id}/detail`),
 
@@ -136,6 +138,11 @@ export const api = {
 
   // 教师课程打卡
   checkinLessons: (q = {}) => request('/checkins/lessons' + qs(q)),
+  // 切换本节课学员名单（不触发打卡）；已打卡课程需先撤销打卡
+  setLessonStudents: (lessonId, memberIds, teacherId) =>
+    request(`/checkins/lessons/${lessonId}/students`, {
+      method: 'POST', body: JSON.stringify({ memberIds, teacherId }),
+    }),
   doCheckin: (lessonId, note) => request('/checkins', { method: 'POST', body: JSON.stringify({ lessonId, note }) }),
   undoCheckin: (lessonId) => request(`/checkins/${lessonId}`, { method: 'DELETE' }),
   checkinStats: (q = {}) => request('/checkins/stats' + qs(q)),
