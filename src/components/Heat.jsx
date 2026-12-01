@@ -95,7 +95,7 @@ export function CalendarHeat({ distribution = [] }) {
               key={i}
               className={'cal-cell' + (isToday ? ' today' : '') + (hasData ? ' has' : '')}
               style={{ background: heatColor(ratio), color: dark ? '#fff' : '#5a544a' }}
-              title={hasData ? `${ds}：${c} 课时` : `${ds}：无排课`}
+              title={hasData ? `${ds}：${c} 课节` : `${ds}：无排课`}
             >
               <span className="cal-d">{d}</span>
               {hasData && <span className="cal-n">{c}</span>}
@@ -104,7 +104,7 @@ export function CalendarHeat({ distribution = [] }) {
         })}
       </div>
 
-      {!monthHasData && <div className="cal-note">本月暂无课时记录，可切换其它月份查看</div>}
+      {!monthHasData && <div className="cal-note">本月暂无课节记录，可切换其它月份查看</div>}
     </div>
   );
 }

@@ -19,7 +19,8 @@ import '../schedule/schedule.css';
 
 const SETTINGS_KEY = 'gk_schedule_settings';
 const loadSettings = () => {
-  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; }
+  // 时间范围固定 7:00–23:00，忽略本机历史设置
+  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'), startHour: 7, endHour: 23 }; }
   catch { return { ...DEFAULT_SETTINGS }; }
 };
 
@@ -55,7 +56,8 @@ export default function Schedule({ user }) {
   const role = user?.role || currentUser()?.role || 'admin';
   const isAdmin = role === 'admin';
   const myTeacherId = user?.teacherId || currentUser()?.teacherId;
-  const canEdit = isAdmin || role === 'teacher';
+  // 管理员只能查看教师课表，不能代教师排课；所有编辑入口对管理员关闭
+  const canEdit = role === 'teacher';
 
   const today = new Date();
   const [settings, setSettings] = useState(loadSettings);
@@ -176,9 +178,10 @@ export default function Schedule({ user }) {
 
   useEffect(() => { api.teachers().then(setTeachers).catch(() => {}); }, []);
   useEffect(() => { api.classrooms().then(setClassrooms).catch(() => {}); }, []);
-  // 学期：仅启用学期；默认选中当前学期
+  // 学期：用公开接口（教师账号也能读取学期）；管理员接口 /admin/semesters 仅管理员可用，
+  // 教师调用会拿到 403 并在页面上误显示「请先创建学期」。
   useEffect(() => {
-    api.semesters().then((rows) => {
+    api.publicSemesters().then((rows) => {
       const enabled = (rows || []).filter((s) => s.status === 1);
       setSemesters(enabled);
       const cur = enabled.find((s) => s.is_current === 1);
@@ -362,7 +365,9 @@ export default function Schedule({ user }) {
         from, to,
         teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
       });
-      // 重置即已保存：退出编辑态；本地快照按「只要有就保留」不清
+      // 重置即已保存：清空本机快照，避免旧快照被再次载入导致课表「残留」
+      try { localStorage.removeItem(currentSnapshotKey()); } catch { /* 忽略隐私模式 */ }
+      setSnapshots([]);
       sessionRef.current = null;
       setChanges(0);
       setEditing(false);
@@ -789,10 +794,12 @@ export default function Schedule({ user }) {
         <div>
           <Typography.Title level={4} style={{ margin: 0 }}>排课管理</Typography.Title>
           <div className="sc-subtitle">
-            课程表 {settings.startHour}:00–{settings.endHour}:00 ·{' '}
+            课程表 7:00–23:00 ·{' '}
             {editing
               ? '编辑中：点空白拉出区域 → 再点中间的「+」创建课程；可拖上下边缘调整，选重复会自动向后排课'
-              : '当前为只读查看模式，只有当前学期可编辑；点击课表工具栏「编辑课表」后可调整课程'}
+              : isAdmin
+                ? '管理员只读：可切换教师查看课表，排课请由对应教师账号在管理后台或小程序完成'
+                : '当前为只读查看模式，只有当前学期可编辑；点击课表工具栏「编辑课表」后可调整课程'}
           </div>
         </div>
       </div>
@@ -813,7 +820,7 @@ export default function Schedule({ user }) {
             <span>{s.start_date} ~ {s.end_date}</span>
             {s.is_current === 1 && <Tag color="green">当前</Tag>}
           </div>
-        )) : <span className="sc-sem-empty">请先在「学期管理」创建学期</span>}
+        )) : <span className="sc-sem-empty">{isAdmin ? '请先在「学期管理」创建学期' : '请联系管理员在「学期管理」创建学期'}</span>}
       </div>
 
       {/* 课程模板预设：仅编辑态展示 */}
@@ -1019,12 +1026,7 @@ export default function Schedule({ user }) {
         onOk={() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); setSettingsModal(false); message.success('设置已保存'); }}>
         <div className="sc-settings">
           <div className="sc-settings-group">时间范围</div>
-          <div className="sc-form-item"><label>每日开始时间</label>
-            <Select style={{ width: 118 }} options={hourOptions.filter((h) => h.value < settings.endHour)}
-              value={settings.startHour} onChange={(v) => setSettings({ ...settings, startHour: v })} /></div>
-          <div className="sc-form-item"><label>每日结束时间</label>
-            <Select style={{ width: 118 }} options={hourOptions.filter((h) => h.value > settings.startHour && h.value <= 23)}
-              value={settings.endHour} onChange={(v) => setSettings({ ...settings, endHour: v })} /></div>
+          <div className="sc-form-item sc-span2 sc-hint">课表时间固定为 7:00–23:00，不再提供每日起止时间设置。</div>
 
           <div className="sc-settings-group sc-span2">布局</div>
           <div className="sc-form-item sc-toggle"><label>拖拽吸附到 30 分钟网格</label>
@@ -1046,7 +1048,7 @@ export default function Schedule({ user }) {
               onChange={(v) => setSettings({ ...settings, showBadges: v })} /></div>
 
           <div className="sc-form-item sc-span2 sc-hint">
-            时间范围默认为 7:00–21:00，可按机构作息调整；以上设置保存在本机浏览器。
+            以上设置保存在本机浏览器；时间范围固定为 7:00–23:00。
           </div>
         </div>
       </Modal>
@@ -1054,7 +1056,7 @@ export default function Schedule({ user }) {
       {/* 打印页眉（仅打印时可见） */}
       <div className="sc-print-head">
         <h2>课程表</h2>
-        <div>{rangeFrom} ~ {rangeTo} · {settings.startHour}:00–{settings.endHour}:00 · 共 {displayLessons.length} 节课</div>
+        <div>{rangeFrom} ~ {rangeTo} · 7:00–23:00 · 共 {displayLessons.length} 节课</div>
       </div>
     </div>
   );

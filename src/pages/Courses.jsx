@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Space, Typography, Card, App as AntApp } from 'antd';
+import {
+  Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Space, Typography, Card, App as AntApp,
+  Upload, Image as AntImage,
+} from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
 import { CalendarHeat } from '../components/Heat.jsx';
 
-const emptyAdmin = { title: '', category: '钢琴课', description: '', duration_min: 60, hours: 0, teacher_id: undefined, status: 1, sort: 0 };
-const emptyApply = { title: '', category: '钢琴课', description: '', duration_min: 60, hours: 0 };
+const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0, teacher_id: undefined, status: 1, sort: 0 };
+const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'hours', 'description', 'status'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'hours', 'description', 'cover_image', 'status'];
 const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
 
 function StatusTag({ s }) {
@@ -14,6 +18,63 @@ function StatusTag({ s }) {
   if (s === 0) return <Tag>下架</Tag>;
   if (s === 2) return <Tag color="gold">待审核</Tag>;
   return <Tag>{s}</Tag>;
+}
+
+function compressToDataUrl(file, maxSide = 900, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片解析失败'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function CoverPicker({ value, onChange }) {
+  const { message } = AntApp.useApp();
+  const [busy, setBusy] = useState(false);
+  const beforeUpload = (file) => {
+    if (!file.type || file.type.indexOf('image/') !== 0) { message.error('只能上传图片'); return Upload.LIST_IGNORE; }
+    if (file.size > 8 * 1024 * 1024) { message.error('图片请小于 8MB'); return Upload.LIST_IGNORE; }
+    setBusy(true);
+    compressToDataUrl(file)
+      .then((dataUrl) => onChange(dataUrl))
+      .catch((e) => message.error(e.message || '处理图片失败'))
+      .finally(() => setBusy(false));
+    return Upload.LIST_IGNORE;
+  };
+  return (
+    <div>
+      {value ? (
+        <div style={{ position: 'relative', width: 120, height: 90, marginBottom: 8 }}>
+          <AntImage src={value} width={120} height={90} style={{ objectFit: 'cover', borderRadius: 8 }} />
+          <Button size="small" danger type="primary"
+            style={{ position: 'absolute', top: 2, right: 2, padding: '0 6px', lineHeight: '18px' }}
+            onClick={() => onChange('')}>×</Button>
+        </div>
+      ) : (
+        <Upload accept="image/*" listType="picture-card" showUploadList={false}
+          beforeUpload={beforeUpload} disabled={busy}>
+          <div style={{ fontSize: 12, color: '#888' }}>{busy ? '处理中…' : <><PlusOutlined /><div>课程封面</div></>}</div>
+        </Upload>
+      )}
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>上传后自动压缩并展示在小程序课程列表。</Typography.Text>
+    </div>
+  );
 }
 
 export default function Courses({ user }) {
@@ -27,10 +88,10 @@ export default function Courses({ user }) {
   const [editing, setEditing] = useState(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
-  // 在读学员课时设置：教师 / 管理员均可改本人（名下）课程的学员课时
-  const [hourEdit, setHourEdit] = useState(null);
-  const [hourForm] = Form.useForm();
-  const [hourSaving, setHourSaving] = useState(false);
+  // 在读学员课节设置
+  const [lessonEdit, setLessonEdit] = useState(null);
+  const [lessonForm] = Form.useForm();
+  const [lessonSaving, setLessonSaving] = useState(false);
 
   const load = () => {
     const p = isAdmin ? api.listCourses() : api.teacherCourses();
@@ -38,7 +99,6 @@ export default function Courses({ user }) {
   };
   useEffect(() => { load(); api.teachers().then(setTeachers).catch(() => {}); }, []);
 
-  // Form 挂载后再填值，避免在 Modal 未渲染时调用 form 实例触发 antd 警告
   useEffect(() => {
     if (editing?.values) form.setFieldsValue(pickFormValues(editing.values));
     else form.resetFields();
@@ -61,8 +121,12 @@ export default function Courses({ user }) {
     setSaving(true);
     try {
       const body = isAdmin
-        ? { ...values, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min), hours: Number(values.hours || 0), status: Number(values.status), sort: Number(values.sort || 0) }
-        : { title: values.title, category: values.category, description: values.description, duration_min: Number(values.duration_min), hours: Number(values.hours || 0) };
+        ? { ...values, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min),
+            total_lessons: Number(values.total_lessons || 0), hours: Number(values.hours || 0),
+            status: Number(values.status), sort: Number(values.sort || 0) }
+        : { title: values.title, category: values.category, description: values.description,
+            cover_image: values.cover_image, duration_min: Number(values.duration_min),
+            total_lessons: Number(values.total_lessons || 0), hours: Number(values.hours || 0) };
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
         else await api.createCourse(body);
@@ -87,40 +151,50 @@ export default function Courses({ user }) {
     load();
   };
 
-  const openHourEdit = (courseId, s) => {
-    setHourEdit({ courseId, record: s });
-    hourForm.setFieldsValue({
-      total_hours: Number(s.total_hours || 0),
-      used_hours: Number(s.used_hours || 0),
+  const openLessonEdit = (courseId, s) => {
+    setLessonEdit({ courseId, record: s });
+    lessonForm.setFieldsValue({
+      total_lessons: Number(s.total_lessons || 0),
+      used_lessons: Number(s.used_lessons || 0),
     });
   };
-  const saveHour = async () => {
-    const v = await hourForm.validateFields();
-    setHourSaving(true);
+  const saveLesson = async () => {
+    const v = await lessonForm.validateFields();
+    setLessonSaving(true);
     try {
-      const updated = await api.updateCourseHours(hourEdit.record.id, hourEdit.courseId, {
-        total_hours: Number(v.total_hours), used_hours: Number(v.used_hours),
+      const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
+        total_lessons: Number(v.total_lessons), used_lessons: Number(v.used_lessons),
       });
       setDetail((prev) => ({
         ...prev,
-        [hourEdit.courseId]: {
-          ...prev[hourEdit.courseId],
-          students: (prev[hourEdit.courseId]?.students || []).map((s) =>
-            s.id === hourEdit.record.id ? { ...s, ...updated } : s),
+        [lessonEdit.courseId]: {
+          ...prev[lessonEdit.courseId],
+          students: (prev[lessonEdit.courseId]?.students || []).map((s) =>
+            s.id === lessonEdit.record.id ? { ...s, ...updated } : s),
         },
       }));
-      message.success('课时已更新');
-      setHourEdit(null);
+      message.success('课节数已更新');
+      setLessonEdit(null);
     } catch (e) { message.error(e.message); }
-    finally { setHourSaving(false); }
+    finally { setLessonSaving(false); }
   };
 
   const columns = [
-    { title: '课程', dataIndex: 'title', key: 'title' },
+    {
+      title: '课程', key: 'course', render: (_, c) => (
+        <Space size={8}>
+          {c.cover_image
+            ? <AntImage src={c.cover_image} width={48} height={36} style={{ objectFit: 'cover', borderRadius: 4 }} />
+            : <div style={{ width: 48, height: 36, borderRadius: 4, background: '#f0f0f0' }} />}
+          <span>{c.title}</span>
+        </Space>
+      ),
+    },
     { title: '分类', dataIndex: 'category', key: 'category' },
     { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
     { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v) => `${v} 分钟` },
-    { title: '课程课时', dataIndex: 'hours', key: 'hours', render: (v) => `${Number(v || 0)} 小时` },
+    { title: '默认课节', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
+    { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v) => Number(v || 0) },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s) => <StatusTag s={s} /> },
     ...(isAdmin ? [{
       title: '操作', key: 'action', render: (_, c) => (
@@ -142,15 +216,15 @@ export default function Courses({ user }) {
     const studentCols = [
       { title: '学员', dataIndex: 'name' },
       { title: '手机号', dataIndex: 'phone', render: (v) => v || '-' },
-      { title: '预约次数', dataIndex: 'bookings', render: (v) => Number(v || 0) },
-      { title: '总课时', dataIndex: 'total_hours', render: (v) => `${Number(v || 0)} h` },
-      { title: '已上课时', dataIndex: 'used_hours', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)} h</b> },
-      { title: '剩余课时', dataIndex: 'remaining_hours', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)} h</b> },
+      { title: '排课课节', dataIndex: 'bookings', render: (v) => Number(v || 0) },
+      { title: '总课节', dataIndex: 'total_lessons', render: (v) => Number(v || 0) },
+      { title: '已上课节', dataIndex: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
+      { title: '剩余课节', dataIndex: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
       {
-        title: '操作', key: 'hour_op',
+        title: '操作', key: 'lesson_op',
         render: (_, s) => (
-          <Button size="small" type="link" onClick={(e) => { e.stopPropagation(); openHourEdit(record.id, s); }}>
-            设置课时
+          <Button size="small" type="link" onClick={(e) => { e.stopPropagation(); openLessonEdit(record.id, s); }}>
+            设置课节
           </Button>
         ),
       },
@@ -168,7 +242,7 @@ export default function Courses({ user }) {
             : <Typography.Text type="secondary">暂无学员</Typography.Text>}
         </div>
         <div className="detail-sec" style={{ gridColumn: '1 / -1' }}>
-          <b>课时分布（日历）</b>
+          <b>课节分布（日历）</b>
           <CalendarHeat distribution={d.distribution || []} />
         </div>
       </div>
@@ -190,7 +264,6 @@ export default function Courses({ user }) {
           rowKey="id"
           dataSource={list}
           columns={columns}
-          onRow={(record) => ({ onClick: () => toggle(expanded === record.id ? false : true, record), style: { cursor: 'pointer' } })}
           expandable={{
             expandRowByClick: true,
             expandedRowKeys: expanded ? [expanded] : [],
@@ -209,6 +282,9 @@ export default function Courses({ user }) {
         onOk={save} onCancel={() => setEditing(null)} forceRender
       >
         <Form form={form} layout="vertical" preserve={false}>
+          <Form.Item label="课程封面" name="cover_image">
+            <CoverPicker />
+          </Form.Item>
           <Form.Item label="课程名称" name="title" rules={[{ required: true, message: '请输入课程名称' }]}>
             <Input />
           </Form.Item>
@@ -223,7 +299,10 @@ export default function Courses({ user }) {
           <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }]}>
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="课程课时（小时）" name="hours" extra="学生报名该课程时的默认总课时；与学期无关，可在学生管理里单独调整">
+          <Form.Item label="默认总课节数" name="total_lessons" extra="学生报名该课程时的默认总课节数；与学期无关，可在学生管理里单独调整">
+            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="课程总时长（小时）" name="hours" extra="仅供教师统计总体授课时长，不作为学员课节口径">
             <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item label="描述" name="description">
@@ -239,20 +318,20 @@ export default function Courses({ user }) {
       </Modal>
 
       <Modal
-        open={!!hourEdit}
-        title={hourEdit ? `设置课时 · ${hourEdit.record.name || '学员'}` : '设置课时'}
-        okText="保存" cancelText="取消" confirmLoading={hourSaving}
-        onOk={saveHour} onCancel={() => setHourEdit(null)} forceRender
+        open={!!lessonEdit}
+        title={lessonEdit ? `设置课节 · ${lessonEdit.record.name || '学员'}` : '设置课节'}
+        okText="保存" cancelText="取消" confirmLoading={lessonSaving}
+        onOk={saveLesson} onCancel={() => setLessonEdit(null)} forceRender
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          总课时由报名时课程默认课时初始化；已上课时在教师打卡该学员所在课次后自动累加，这里可手动修正。单位：小时。
+          总课节由报名时课程默认课节初始化；已上课节在教师打卡后自动 +1，这里可手动修正。
         </Typography.Paragraph>
-        <Form form={hourForm} layout="vertical" preserve={false}>
-          <Form.Item label="总课时" name="total_hours" rules={[{ required: true, message: '请输入总课时' }]}>
-            <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} addonAfter="h" />
+        <Form form={lessonForm} layout="vertical" preserve={false}>
+          <Form.Item label="总课节数" name="total_lessons" rules={[{ required: true, message: '请输入总课节数' }]}>
+            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="已上课时" name="used_hours" rules={[{ required: true, message: '请输入已上课时' }]}>
-            <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} addonAfter="h" />
+          <Form.Item label="已上课节数" name="used_lessons" rules={[{ required: true, message: '请输入已上课节数' }]}>
+            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

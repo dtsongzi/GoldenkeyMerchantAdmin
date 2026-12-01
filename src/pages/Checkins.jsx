@@ -99,19 +99,27 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     }
   };
 
-  const doCheckin = (row, makeup) => {
-    if (!hasStudents(row)) return; // 未指定学员时按钮已置灰，这里只作兜底
-    setPicker((p) => ({ ...p, open: false })); // 先关学员弹窗，避免与打卡确认弹窗叠加
+  const TYPE_TEXT = {
+    normal: { title: '打卡', ok: '确认打卡', tip: '确认这节课已完成？已上课节 +1。' },
+    makeup: { title: '补打卡', ok: '确认补打卡', tip: '非当天课程按补打卡记录，已上课节 +1。' },
+    student_cancel: { title: '学员取消', ok: '确认学员取消', tip: '记录为学员原因取消，不扣学员课节。' },
+    teacher_cancel: { title: '教师取消', ok: '确认教师取消', tip: '记录为教师原因取消，不扣学员课节。' },
+  };
+  const doCheckin = (row, type) => {
+    const cfg = TYPE_TEXT[type];
+    if (!cfg) return;
+    if ((type === 'normal' || type === 'makeup') && !hasStudents(row)) return;
+    setPicker((p) => ({ ...p, open: false })); // 先关学员弹窗，避免与确认弹窗叠加
     modal.confirm({
-      title: `确认${makeup ? '补打卡' : '打卡'}：${row.title || '课程'}？`,
-      content: `${row.slot_date} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)} · ${row.teacher_name || ''}${makeup ? '（非当天课程，按补打卡记录）' : ''}`,
-      okText: `确认${makeup ? '补打卡' : '打卡'}`, cancelText: '取消',
+      title: `${cfg.title}：${row.title || '课程'}？`,
+      content: `${row.slot_date} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)} · ${row.teacher_name || ''} · ${cfg.tip}`,
+      okText: cfg.ok, cancelText: '取消',
       onOk: async () => {
         try {
-          const r = await api.doCheckin(row.id);
-          message.success(r && r.already ? '该课程已打过卡' : (makeup ? '补打卡成功' : '打卡成功'));
+          const r = await api.doCheckin(row.id, type);
+          message.success(r && r.already ? '已处理过' : `${cfg.title}成功`);
           load();
-        } catch (e) { message.error(e.message || (makeup ? '补打卡失败' : '打卡失败')); }
+        } catch (e) { message.error(e.message || `${cfg.title}失败`); }
       },
     });
   };
@@ -168,24 +176,34 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     },
     { title: '状态', dataIndex: 'lesson_status', key: 'lesson_status', width: 80, render: (v) => <LessonStatus s={v} /> },
     {
-      title: '打卡', key: 'checkin', width: 160, fixed: 'right',
+      title: '课程处理', key: 'checkin', width: 280, fixed: 'right',
       render: (_, r) => {
+        const typeLabel = {
+          normal: '已打卡', makeup: '已补打卡',
+          student_cancel: '学员取消', teacher_cancel: '教师取消',
+        }[r.checkinType] || '已处理';
         if (r.checked) {
           return (
-            <Space size={4}>
-              <Tag color={r.checkinType === 'makeup' ? 'gold' : 'blue'}>
-                {r.checkinType === 'makeup' ? '已补打卡' : '已打卡'}
-              </Tag>
+            <Space size={4} wrap>
+              <Tag color={r.checkinType === 'makeup' ? 'gold' : r.checkinType === 'normal' ? 'blue' : 'red'}>{typeLabel}</Tag>
               <Button size="small" type="link" onClick={() => undo(r)}>撤销</Button>
             </Space>
           );
         }
-        if (r.canCheckin) return <Button size="small" type="primary" disabled={!hasStudents(r)} onClick={() => doCheckin(r, false)}>打卡</Button>;
-        if (r.canMakeup) return <Button size="small" disabled={!hasStudents(r)} onClick={() => doCheckin(r, true)}>补打卡</Button>;
-        return (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        if (!r.canCheckin && !r.canMakeup && !r.canCancel) {
+          return <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {r.inCurrentSemester === false ? '非当前学期' : '—'}
-          </Typography.Text>
+          </Typography.Text>;
+        }
+        return (
+          <Space size={4} wrap>
+            {r.canCheckin && <Button size="small" type="primary" disabled={!hasStudents(r)} onClick={() => doCheckin(r, 'normal')}>打卡</Button>}
+            {r.canMakeup && <Button size="small" disabled={!hasStudents(r)} onClick={() => doCheckin(r, 'makeup')}>补打卡</Button>}
+            {r.canCancel && <>
+              <Button size="small" onClick={() => doCheckin(r, 'student_cancel')}>学员取消</Button>
+              <Button size="small" onClick={() => doCheckin(r, 'teacher_cancel')}>教师取消</Button>
+            </>}
+          </Space>
         );
       },
     },
@@ -194,7 +212,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程（只读）；可手动调整日期范围。未打卡课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已打卡课程名单锁定，需先撤销打卡才能修改。仅当前学期、状态正常的课程可打卡：当天显示「打卡」，非当天显示「补打卡」。
+        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：当天/过去显示「打卡 / 补打卡」；另有「学员取消 / 教师取消」，两种取消只记状态，不扣学员课节。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
@@ -333,12 +351,14 @@ function StatsPanel({ isAdmin, teachers }) {
       </Card>
 
       <Row gutter={[12, 12]} style={{ marginBottom: 14 }}>
-        <Col span={4}><Card size="small"><Statistic title={data.scope === 'semester' ? '本学期课次' : '本月课次'} value={data.summary.total} suffix="节" /></Card></Col>
-        <Col span={4}><Card size="small"><Statistic title="已打卡" value={data.summary.checked} suffix="节" valueStyle={{ color: '#3f8600' }} /></Card></Col>
-        <Col span={4}><Card size="small"><Statistic title="正常打卡" value={data.summary.normal} suffix="节" /></Card></Col>
-        <Col span={4}><Card size="small"><Statistic title="补打卡" value={data.summary.makeup} suffix="节" valueStyle={{ color: '#b8860b' }} /></Card></Col>
-        <Col span={4}><Card size="small"><Statistic title="未打卡" value={data.summary.unchecked} suffix="节" valueStyle={{ color: '#cf1322' }} /></Card></Col>
-        <Col span={4}><Card size="small"><Statistic title="打卡率" value={data.summary.rate} suffix="%" /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title={data.scope === 'semester' ? '本学期课次' : '本月课次'} value={data.summary.total} suffix="节" /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="已打卡" value={data.summary.checked} suffix="节" valueStyle={{ color: '#3f8600' }} /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="打卡" value={data.summary.normal} suffix="节" /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="补打卡" value={data.summary.makeup} suffix="节" valueStyle={{ color: '#b8860b' }} /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="学员取消" value={data.summary.student_cancel} suffix="节" valueStyle={{ color: '#cf1322' }} /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="教师取消" value={data.summary.teacher_cancel} suffix="节" valueStyle={{ color: '#cf1322' }} /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="未处理" value={data.summary.unchecked} suffix="节" valueStyle={{ color: '#999' }} /></Card></Col>
+        <Col span={3}><Card size="small"><Statistic title="打卡率" value={data.summary.rate} suffix="%" /></Card></Col>
       </Row>
 
       {statMode === 'month' ? (

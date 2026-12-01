@@ -6,9 +6,10 @@ export const LANE_W = 108;
 export const WEEK_COL_W = 176;
 export const DAY_COL_W = 620;
 
+// 时间轴固定 7:00–23:00，不再提供每日起止时间设置
 export const DEFAULT_SETTINGS = {
   startHour: 7,
-  endHour: 21,
+  endHour: 23,
   snap: true,
   showStudents: true,
   // 布局类

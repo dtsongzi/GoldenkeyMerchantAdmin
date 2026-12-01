@@ -95,7 +95,7 @@ export default function Dashboard({ user }) {
     { l: '在售课程', n: stats.courses, to: '/courses' },
     { l: '累计预约', n: stats.bookings, to: '/records' },
     { l: '待确认预约', n: stats.pendingBookings, to: '/records' },
-    { l: '已完成课时', n: stats.records, to: '/records' },
+    { l: '已完成课节', n: stats.records, to: '/records' },
     { l: '可约时段', n: stats.availableSlots, to: '/schedule' },
   ];
   const opt = charts ? buildOptions(charts) : null;
@@ -106,7 +106,7 @@ export default function Dashboard({ user }) {
     ['近 14 天上课趋势', opt.recordOption, 240],
     ['预约状态分布', opt.statusOption, 220],
     ['各课程报名分布', opt.courseOption, 240],
-    ['教师课时工作量', opt.teacherOption, 240],
+    ['教师总体授课时长(h)', opt.teacherOption, 240],
   ] : [];
 
   return (

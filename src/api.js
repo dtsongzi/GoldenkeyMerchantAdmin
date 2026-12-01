@@ -107,6 +107,11 @@ export const api = {
   teacherMembers: () => request('/app/teacher/members'),
   studentDetail: (id) => request(`/admin/members/${id}/detail`),
   teacherStudentDetail: (id) => request(`/teacher/students/${id}/detail`),
+  // 学员账号管理（仅管理员）
+  setMemberStatus: (id, status) =>
+    request(`/admin/members/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+  resetMemberPassword: (id) => request(`/admin/members/${id}/password`, { method: 'PUT', body: '{}' }),
+  deleteMember: (id) => request(`/admin/members/${id}`, { method: 'DELETE' }),
 
   // 课程报名审核（管理员看全部 / 教师限自己名下课程）
   enrollments: (q = {}) => request('/admin/enrollments' + qs(q)),
@@ -127,7 +132,7 @@ export const api = {
   setCurrentSemester: (id) => request(`/admin/semesters/${id}/current`, { method: 'POST' }),
   deleteSemester: (id) => request(`/admin/semesters/${id}`, { method: 'DELETE' }),
 
-  // 学生课程课时台账（单位：小时）
+  // 学生课程课节台账（对外口径为课节数；小时仅供教师总体时长统计）
   courseHours: (q = {}) => request('/admin/course-hours' + qs(q)),
   updateCourseHours: (memberId, courseId, body) =>
     request(`/admin/course-hours/${memberId}/${courseId}`, { method: 'PUT', body: JSON.stringify(body) }),
@@ -143,7 +148,8 @@ export const api = {
     request(`/checkins/lessons/${lessonId}/students`, {
       method: 'POST', body: JSON.stringify({ memberIds, teacherId }),
     }),
-  doCheckin: (lessonId, note) => request('/checkins', { method: 'POST', body: JSON.stringify({ lessonId, note }) }),
+  doCheckin: (lessonId, type, note) =>
+    request('/checkins', { method: 'POST', body: JSON.stringify({ lessonId, type, note }) }),
   undoCheckin: (lessonId) => request(`/checkins/${lessonId}`, { method: 'DELETE' }),
   checkinStats: (q = {}) => request('/checkins/stats' + qs(q)),
 
