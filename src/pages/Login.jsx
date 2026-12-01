@@ -24,7 +24,7 @@ export default function Login({ onLogin }) {
       <Card className="login-card" styles={{ body: { padding: 34 } }}>
         <Typography.Title level={3} style={{ margin: 0 }}>后台登录</Typography.Title>
         <Typography.Paragraph type="secondary">GoldenKey 钢琴工作室管理后台 · 管理员与教师账号均可登录</Typography.Paragraph>
-        <Form layout="vertical" initialValues={{ username: 'admin', password: 'admin123' }} onFinish={submit} style={{ marginTop: 20 }}>
+        <Form layout="vertical" onFinish={submit} style={{ marginTop: 20 }}>
           <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
             <Input prefix={<UserOutlined />} autoComplete="username" />
           </Form.Item>

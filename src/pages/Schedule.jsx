@@ -32,6 +32,17 @@ const LEGACY_KEY_PREFIX = 'gk_schedule_draft_';
 const SNAPSHOT_LIMIT = 3;
 const snapshotKeyOf = (semesterId, teacherId) => `${SNAPSHOT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
 const legacyKeyOf = (semesterId, teacherId) => `${LEGACY_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
+// 一键重置要扫掉全部历史前缀的快照/草稿，不能只清当前学期+教师的那个 key
+const clearAllScheduleSnapshots = () => {
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith(SNAPSHOT_KEY_PREFIX) || k.startsWith(LEGACY_KEY_PREFIX)
+        || (/schedule/i.test(k) && /snapshot|draft|legacy/i.test(k))) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch { /* 隐私模式下 localStorage 不可用，忽略 */ }
+};
 const readSnapshots = (key, legacyKey) => {
   try {
     const raw = localStorage.getItem(key) || (legacyKey ? localStorage.getItem(legacyKey) : null);
@@ -166,7 +177,7 @@ export default function Schedule({ user }) {
       const snap = sessionRef.current?.snapshotLoaded ? sessionRef.current.snapshotData : null;
       const rows = snap
         ? snap.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
-        : await api.lessons({ from: rangeFrom, to: rangeTo });
+        : await api.lessons({ from: rangeFrom, to: rangeTo, teacherId: isAdmin ? undefined : myTeacherId });
       setLessons(rows || []);
       return rows || [];
     } catch (e) {
@@ -174,7 +185,7 @@ export default function Schedule({ user }) {
       setLessons([]);
       return [];
     } finally { setLoading(false); }
-  }, [rangeFrom, rangeTo, message]);
+  }, [rangeFrom, rangeTo, message, isAdmin, myTeacherId]);
 
   useEffect(() => { api.teachers().then(setTeachers).catch(() => {}); }, []);
   useEffect(() => { api.classrooms().then(setClassrooms).catch(() => {}); }, []);
@@ -365,8 +376,8 @@ export default function Schedule({ user }) {
         from, to,
         teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
       });
-      // 重置即已保存：清空本机快照，避免旧快照被再次载入导致课表「残留」
-      try { localStorage.removeItem(currentSnapshotKey()); } catch { /* 忽略隐私模式 */ }
+      // 重置即已保存：清空全部快照/草稿（含旧版命名），避免旧快照被再次载入导致课表「残留」
+      clearAllScheduleSnapshots();
       setSnapshots([]);
       sessionRef.current = null;
       setChanges(0);
@@ -676,6 +687,7 @@ export default function Schedule({ user }) {
 
   const submitEditor = async (form) => {
     const { scope, repeat, ...body } = form;
+    if (body.start_time >= body.end_time) { message.warning('结束时间需晚于开始时间'); return; }
     if (!editor.lesson) {
       // 拖拽新建：改动预览期被覆盖的旧课已从画布移除，保存时按最新改动写库
       const candidate = { slot_date: body.slot_date, start_time: body.start_time, end_time: body.end_time,
@@ -727,6 +739,7 @@ export default function Schedule({ user }) {
     applyWithReplace('移动课程', candidate, lesson.id, () => api.updateLesson(lesson.id, patch)).catch(() => {});
   };
   const handleResize = (lesson, patch) => {
+    if (patch.start_time >= patch.end_time) { message.warning('结束时间需晚于开始时间'); return; }
     const candidate = {
       slot_date: lesson.slot_date, start_time: patch.start_time, end_time: patch.end_time,
       teacher_id: lesson.teacher_id, classroom_id: lesson.classroom_id,
@@ -785,7 +798,6 @@ export default function Schedule({ user }) {
   const roomOptions = classrooms.filter((r) => r.status !== 0).map((r) => ({ value: r.id, label: r.name }));
   const courseOptions = courses.map((c) => ({ value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}` }));
   const memberOptions = members.map((m) => ({ value: m.id, label: m.name }));
-  const hourOptions = Array.from({ length: 25 }, (_, h) => ({ value: h, label: `${String(h).padStart(2, '0')}:00` }));
 
   return (
     <div className="sc-page">

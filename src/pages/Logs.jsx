@@ -35,6 +35,7 @@ export default function Logs() {
   const [range, setRange] = useState(null);
   const [detail, setDetail] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const load = async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -53,7 +54,8 @@ export default function Logs() {
       if (!quiet) setLoading(false);
     }
   };
-  useEffect(() => { load(); }, [page, pageSize, source, level, range]);
+  // keyword 必须进依赖：搜索框只更新 state，少了它输入后不会重新请求接口
+  useEffect(() => { load(); }, [page, pageSize, source, level, keyword, range]);
   useEffect(() => {
     if (!autoRefresh) return undefined;
     const timer = setInterval(() => load(true), 15000);
@@ -61,12 +63,14 @@ export default function Logs() {
   }, [autoRefresh, page, pageSize, source, level, keyword, range]);
 
   const clear = async (before) => {
+    setClearing(true);
     try {
       const res = await api.clearErrorLogs(before);
       message.success(`已清理 ${res.deleted || 0} 条日志`);
       setPage(1);
       load();
     } catch (e) { message.error(e.message); }
+    finally { setClearing(false); }
   };
 
   const columns = [
@@ -151,13 +155,13 @@ export default function Logs() {
             </Space>
           </Tooltip>
           <Popconfirm title="确定清空全部日志？" description="此操作不可恢复" onConfirm={() => clear('')} okText="清空" cancelText="取消">
-            <Button danger icon={<DeleteOutlined />}>清空日志</Button>
+            <Button danger icon={<DeleteOutlined />} loading={clearing}>清空日志</Button>
           </Popconfirm>
           <Popconfirm
             title="清理 7 天前的日志？" description="保留最近 7 天记录"
             onConfirm={() => clear(dayjs().subtract(7, 'day').format('YYYY-MM-DD'))} okText="清理" cancelText="取消"
           >
-            <Button>清理旧日志</Button>
+            <Button loading={clearing}>清理旧日志</Button>
           </Popconfirm>
         </Space>
 

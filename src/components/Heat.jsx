@@ -24,7 +24,7 @@ function heatColor(ratio) {
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
 
-// 课时分布日历：自绘月历 + antd 月份选择器 + 左右切换箭头
+// 课节分布日历：自绘月历 + antd 月份选择器 + 左右切换箭头
 export function CalendarHeat({ distribution = [] }) {
   const map = {};
   distribution.forEach((d) => {
@@ -39,7 +39,7 @@ export function CalendarHeat({ distribution = [] }) {
   const [ym, setYm] = useState(latest);
   useEffect(() => { setYm(latest); }, [latest]);
 
-  if (!distribution.length) return <div className="heat-empty">暂无课时分布</div>;
+  if (!distribution.length) return <div className="heat-empty">暂无课节分布</div>;
 
   const shiftMonth = (n) => setYm(dayjs(`${ym}-01`).add(n, 'month').format('YYYY-MM'));
   const [y, m] = ym.split('-').map(Number);

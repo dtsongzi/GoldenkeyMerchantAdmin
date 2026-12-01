@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { Layout, Menu, Button, Typography, Badge } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Layout, Menu, Button, Typography, Badge, Spin } from 'antd';
 import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined } from '@ant-design/icons';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -81,22 +81,74 @@ function Shell({ user, onLogout, children }) {
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('gk_token'));
   const [user, setUser] = useState(currentUser());
+  const [authReady, setAuthReady] = useState(false);
+  const verifiedTokenRef = useRef(null);
   const logout = () => {
     localStorage.removeItem('gk_token');
     localStorage.removeItem('gk_user');
+    verifiedTokenRef.current = null;
     window.location.reload();
   };
+
+  // 启动身份校验：localStorage 的角色可篡改，一律以服务端 /me 为准覆盖。
+  // 同一个 token 只校验一次、未登录不请求；401/403 清登录态，网络/5xx 安全降级且不重试循环。
+  useEffect(() => {
+    if (!token) { setAuthReady(true); return undefined; }
+    if (verifiedTokenRef.current === token) { setAuthReady(true); return undefined; }
+    verifiedTokenRef.current = token;
+    let alive = true;
+    let timer = null;
+    const verify = async () => {
+      try {
+        const me = await Promise.race([
+          api.me(),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('身份校验超时')), 8000); }),
+        ]);
+        if (!alive || !me || !me.role) return;
+        const next = { role: me.role, username: me.username, teacherId: me.teacherId ?? undefined };
+        localStorage.setItem('gk_user', JSON.stringify(next));
+        setUser(next);
+      } catch (e) {
+        if (!alive) return;
+        const msg = String(e?.message || '');
+        if (e?.status === 401 || e?.status === 403
+          || /登录已失效|未登录|账号已被封禁|账号已停用|账号已删除/i.test(msg)) {
+          localStorage.removeItem('gk_token');
+          localStorage.removeItem('gk_user');
+          verifiedTokenRef.current = null;
+          setToken(null);
+          setUser(null);
+        }
+        // 网络异常 / 5xx / 超时：保留本地登录态继续渲染，不重试，避免死循环
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (alive) setAuthReady(true);
+      }
+    };
+    verify();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [token]);
 
   if (!token) {
     return (
       <Login
         onLogin={(data) => {
+          const next = { role: data.role, username: data.username, teacherId: data.teacherId };
           localStorage.setItem('gk_token', data.token);
-          localStorage.setItem('gk_user', JSON.stringify({ role: data.role, username: data.username, teacherId: data.teacherId }));
-          setUser({ role: data.role, username: data.username, teacherId: data.teacherId });
+          localStorage.setItem('gk_user', JSON.stringify(next));
+          verifiedTokenRef.current = data.token; // 登录响应即服务端身份，无需再校验一次
+          setUser(next);
           setToken(data.token);
+          setAuthReady(true);
         }}
       />
+    );
+  }
+  if (!authReady) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Spin size="large" tip="正在校验身份…" />
+      </div>
     );
   }
 

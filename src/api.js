@@ -27,7 +27,11 @@ async function request(path, options = {}) {
       details: JSON.stringify({ status: res.status, method: options.method || 'GET', error: data.error || '' }),
     });
   }
-  if (!res.ok) throw new Error(data.error || '请求失败');
+  if (!res.ok) {
+    const err = new Error(data.error || '请求失败');
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -67,6 +71,14 @@ function qs(obj) {
 // 读取当前登录用户（角色 / teacherId）
 export function currentUser() {
   try { return JSON.parse(localStorage.getItem('gk_user') || 'null'); } catch { return null; }
+}
+
+// 教师端统一补 teacherId：令牌里的身份由后端校验，这里显式带上便于接口按本人过滤 / 放行。
+// 管理员不带头 teacherId，保持原有全量视图。gk_user 在应用启动时由 /me 的服务端结果覆盖。
+function withTeacherScope(payload = {}) {
+  const u = currentUser();
+  if (u && u.role === 'teacher' && u.teacherId != null) return { ...payload, teacherId: u.teacherId };
+  return payload;
 }
 
 export const api = {
@@ -133,9 +145,12 @@ export const api = {
   deleteSemester: (id) => request(`/admin/semesters/${id}`, { method: 'DELETE' }),
 
   // 学生课程课节台账（对外口径为课节数；小时仅供教师总体时长统计）
-  courseHours: (q = {}) => request('/admin/course-hours' + qs(q)),
+  // 教师请求显式带 teacherId（管理员不必传），后端仍按令牌身份做最终权限校验
+  courseHours: (q = {}) => request('/admin/course-hours' + qs(withTeacherScope(q))),
   updateCourseHours: (memberId, courseId, body) =>
-    request(`/admin/course-hours/${memberId}/${courseId}`, { method: 'PUT', body: JSON.stringify(body) }),
+    request(`/admin/course-hours/${memberId}/${courseId}`, {
+      method: 'PUT', body: JSON.stringify(withTeacherScope(body)),
+    }),
 
   // 错误日志（仅管理员）
   errorLogs: (q = {}) => request('/admin/logs' + qs(q)),
@@ -161,24 +176,33 @@ export const api = {
   quickSchedule: (body) => request('/admin/quick-schedule', { method: 'POST', body: JSON.stringify(body) }),
 
   // 排课管理：课程实例（独立于可约时段，支持学生/备注/状态/循环系列）
-  lessons: (query = {}) => request('/admin/lessons' + qs(query)),
-  createLesson: (body) => request('/admin/lessons', { method: 'POST', body: JSON.stringify(body) }),
+  // 教师的一切读写都显式带 teacherId，后端按令牌身份放行并限制为本人
+  lessons: (query = {}) => request('/admin/lessons' + qs(withTeacherScope(query))),
+  createLesson: (body) => request('/admin/lessons', { method: 'POST', body: JSON.stringify(withTeacherScope(body)) }),
   // 批量排课：一次请求/一次事务写入整段重复课程，避免逐节串行 HTTP
-  batchCreateLessons: (body) => request('/admin/lessons/batch', { method: 'POST', body: JSON.stringify(body) }),
-  updateLesson: (id, body) => request(`/admin/lessons/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteLesson: (id) => request(`/admin/lessons/${id}`, { method: 'DELETE' }),
-  duplicateLesson: (id) => request(`/admin/lessons/${id}/duplicate`, { method: 'POST' }),
+  batchCreateLessons: (body) => request('/admin/lessons/batch', { method: 'POST', body: JSON.stringify(withTeacherScope(body)) }),
+  updateLesson: (id, body) => request(`/admin/lessons/${id}`, {
+    method: 'PUT', body: JSON.stringify(withTeacherScope(body)),
+  }),
+  deleteLesson: (id) => request(`/admin/lessons/${id}` + qs(withTeacherScope()), { method: 'DELETE' }),
+  duplicateLesson: (id) => request(`/admin/lessons/${id}/duplicate` + qs(withTeacherScope()), { method: 'POST' }),
   updateLessonSeries: (seriesId, body) =>
-    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}`, { method: 'PUT', body: JSON.stringify(body) }),
+    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}`, {
+      method: 'PUT', body: JSON.stringify(withTeacherScope(body)),
+    }),
   deleteLessonSeries: (seriesId) =>
-    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}`, { method: 'DELETE' }),
-  restoreLessons: (body) => request('/admin/lessons/restore', { method: 'POST', body: JSON.stringify(body) }),
+    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}` + qs(withTeacherScope()), { method: 'DELETE' }),
+  restoreLessons: (body) => request('/admin/lessons/restore', {
+    method: 'POST', body: JSON.stringify(withTeacherScope(body)),
+  }),
   // 批量删除：复用 restore 的「空快照」语义（只给 ids、不传 lessons，事务内删除课程及学生关联）
   deleteLessons: (ids) => request('/admin/lessons/restore', {
-    method: 'POST', body: JSON.stringify({ ids, lessons: [] }),
+    method: 'POST', body: JSON.stringify(withTeacherScope({ ids, lessons: [] })),
   }),
   // 一键重置：按学期或日期范围清空课程（服务端即时生效，不需要再走完成编辑）
-  resetLessons: (body) => request('/admin/lessons/reset', { method: 'POST', body: JSON.stringify(body) }),
+  resetLessons: (body) => request('/admin/lessons/reset', {
+    method: 'POST', body: JSON.stringify(withTeacherScope(body)),
+  }),
   exportLessons: async (query = {}) => {
     const token = localStorage.getItem('gk_token');
     const res = await fetch(`${BASE}/admin/lessons/export${qs(query)}`, {
@@ -200,24 +224,4 @@ export const api = {
   createClassroom: (body) => request('/admin/classrooms', { method: 'POST', body: JSON.stringify(body) }),
   updateClassroom: (id, body) => request(`/admin/classrooms/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteClassroom: (id) => request(`/admin/classrooms/${id}`, { method: 'DELETE' }),
-  // 导出课表（带鉴权，前端 fetch + blob 下载）
-  downloadSchedule: async (from, to, teacherId) => {
-    const token = localStorage.getItem('gk_token');
-    const p = new URLSearchParams();
-    if (from) p.set('from', from);
-    if (to) p.set('to', to);
-    if (teacherId) p.set('teacherId', teacherId);
-    const res = await fetch(`${BASE}/admin/schedule/export?${p.toString()}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.status === 401) { clearSessionAndRedirect(); throw new Error('登录已失效，请重新登录'); }
-    if (!res.ok) throw new Error('导出失败');
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'schedule.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  },
 };

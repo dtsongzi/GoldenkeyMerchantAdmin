@@ -17,6 +17,7 @@ export default function Students({ user }) {
   const [lessonEdit, setLessonEdit] = useState(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [actingId, setActingId] = useState(null);
 
   const load = () => {
     const p = isAdmin ? api.listMembers() : api.teacherStudents();
@@ -44,10 +45,16 @@ export default function Students({ user }) {
   };
   const saveLesson = async () => {
     const v = await form.validateFields();
+    const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
+      message.warning('课节数须为非负整数');
+      return;
+    }
+    if (used > total) { message.warning('已上课节数不能大于总课节数'); return; }
     setSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.memberId, lessonEdit.courseId, {
-        total_lessons: Number(v.total_lessons), used_lessons: Number(v.used_lessons),
+        total_lessons: total, used_lessons: used,
       });
       setHours((prev) => ({
         ...prev,
@@ -60,8 +67,11 @@ export default function Students({ user }) {
     finally { setSaving(false); }
   };
 
-  const runAction = (p, ok) => {
-    p.then((r) => { message.success(ok); load(); return r; }).catch((e) => message.error(e.message));
+  const runAction = async (p, ok, id) => {
+    setActingId(id);
+    try { await p; message.success(ok); load(); }
+    catch (e) { message.error(e.message); }
+    finally { setActingId(null); }
   };
 
   const columns = [
@@ -90,16 +100,17 @@ export default function Students({ user }) {
         title: '操作', key: 'actions', width: 230,
         render: (_, m) => (
           <Space size={4} wrap onClick={(e) => e.stopPropagation()}>
-            <Button size="small" type="link" icon={<KeyOutlined />}
-              onClick={() => runAction(api.resetMemberPassword(m.id), '密码已重置为初始密码')}>重置密码</Button>
+            <Button size="small" type="link" icon={<KeyOutlined />} loading={actingId === m.id}
+              onClick={() => runAction(api.resetMemberPassword(m.id), '密码已重置为初始密码', m.id)}>重置密码</Button>
             <Button size="small" type="link" icon={Number(m.status) === 0 ? <UndoOutlined /> : <StopOutlined />}
+              loading={actingId === m.id}
               onClick={() => runAction(api.setMemberStatus(m.id, Number(m.status) === 0 ? 1 : 0),
-                Number(m.status) === 0 ? '已解封' : '已封禁')}>
+                Number(m.status) === 0 ? '已解封' : '已封禁', m.id)}>
               {Number(m.status) === 0 ? '解封' : '封禁'}
             </Button>
             <Popconfirm title="确认删除该学员？" description="删除后学员无法登录，历史课节记录保留"
-              onConfirm={() => runAction(api.deleteMember(m.id), '学员已删除')}>
-              <Button size="small" type="link" danger icon={<DeleteOutlined />}>删除</Button>
+              onConfirm={() => runAction(api.deleteMember(m.id), '学员已删除', m.id)}>
+              <Button size="small" type="link" danger icon={<DeleteOutlined />} loading={actingId === m.id}>删除</Button>
             </Popconfirm>
           </Space>
         ),
@@ -188,10 +199,22 @@ export default function Students({ user }) {
               学员：{lessonEdit.record.member_name || ''} ｜ 课程：{lessonEdit.record.course_title || ''}
             </Typography.Paragraph>
             <Form form={form} layout="vertical" preserve={false}>
-              <Form.Item name="total_lessons" label="总课节数" rules={[{ required: true, message: '请输入总课节数' }]}>
+              <Form.Item name="total_lessons" label="总课节数" rules={[
+                { required: true, message: '请输入总课节数' },
+                { validator: (_, v) => {
+                  if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
+                  return Promise.reject(new Error('总课节数须为非负整数'));
+                } },
+              ]}>
                 <InputNumber min={0} precision={0} style={{ width: '100%' }} />
               </Form.Item>
-              <Form.Item name="used_lessons" label="已上课节数" rules={[{ required: true, message: '请输入已上课节数' }]} extra="剩余课节 = 总课节 - 已上课节">
+              <Form.Item name="used_lessons" label="已上课节数" rules={[
+                { required: true, message: '请输入已上课节数' },
+                { validator: (_, v) => {
+                  if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
+                  return Promise.reject(new Error('已上课节数须为非负整数'));
+                } },
+              ]} extra="剩余课节 = 总课节 - 已上课节">
                 <InputNumber min={0} precision={0} style={{ width: '100%' }} />
               </Form.Item>
             </Form>

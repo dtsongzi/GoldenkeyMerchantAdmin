@@ -15,6 +15,20 @@ const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:3001';
 export default defineConfig({
   base: BASE,
   plugins: [react()],
+  build: {
+    // 单 chunk 超过 2.4MB，按依赖族拆包，避免首屏一次性加载全部依赖
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|loose-envify|@remix-run|use-sync-external-store|prop-types)[\\/]/.test(id)) return 'react-vendor';
+          if (/[\\/]node_modules[\\/](antd|@ant-design|rc-|@rc-component)/.test(id)) return 'antd-vendor';
+          if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id)) return 'charts-vendor';
+          return 'vendor';
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true, // 监听 0.0.0.0，手机/其他设备也能访问 dev server

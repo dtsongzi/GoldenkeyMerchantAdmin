@@ -191,7 +191,7 @@ button { font-family: inherit; cursor: pointer; }
 .preview-wrap { margin-top: 20px; }
 .preview-wrap h3 { font-size: 15px; margin: 0 0 4px; }
 .preview-wrap .toolbar { margin-top: 8px; }
-/* 课时分布：自绘月历热力 */
+/* 课节分布：自绘月历热力 */
 .cal-heat { margin-top: 8px; }
 /* 年/月选择器（antd 月份选择） */
 .cal-picker-row { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }

@@ -10,7 +10,10 @@ import { CalendarHeat } from '../components/Heat.jsx';
 const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0, teacher_id: undefined, status: 1, sort: 0 };
 const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'hours', 'description', 'cover_image', 'status'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'hours', 'description', 'cover_image', 'status', 'sort'];
+// 课节数 / 时长统一校验为非负，避免手动输入负数或小数
+const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
+const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
 const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
 
 function StatusTag({ s }) {
@@ -88,6 +91,7 @@ export default function Courses({ user }) {
   const [editing, setEditing] = useState(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [actingId, setActingId] = useState(null);
   // 在读学员课节设置
   const [lessonEdit, setLessonEdit] = useState(null);
   const [lessonForm] = Form.useForm();
@@ -118,6 +122,12 @@ export default function Courses({ user }) {
 
   const save = async () => {
     const values = await form.validateFields();
+    // 表单校验之外再做一次提交前兜底，防止负数课节数写库
+    const nums = [values.total_lessons, values.hours, values.duration_min, values.sort];
+    if (nums.some((n) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
+      message.warning('课节数、时长和排序均不能为负数');
+      return;
+    }
     setSaving(true);
     try {
       const body = isAdmin
@@ -142,13 +152,20 @@ export default function Courses({ user }) {
   const del = (id) => {
     modal.confirm({
       title: '确认删除该课程？', okText: '删除', cancelText: '取消', okButtonProps: { danger: true },
-      onOk: async () => { await api.deleteCourse(id); message.success('已删除'); load(); },
+      onOk: async () => {
+        setActingId(id);
+        try { await api.deleteCourse(id); message.success('已删除'); load(); }
+        finally { setActingId(null); }
+      },
     });
   };
   const review = async (id, action) => {
-    await api.reviewCourse(id, action);
-    message.success(action === 'approve' ? '已通过' : '已拒绝');
-    load();
+    setActingId(id);
+    try {
+      await api.reviewCourse(id, action);
+      message.success(action === 'approve' ? '已通过' : '已拒绝');
+      load();
+    } finally { setActingId(null); }
   };
 
   const openLessonEdit = (courseId, s) => {
@@ -160,10 +177,16 @@ export default function Courses({ user }) {
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
+    const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
+      message.warning('课节数须为非负整数');
+      return;
+    }
+    if (used > total) { message.warning('已上课节数不能大于总课节数'); return; }
     setLessonSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
-        total_lessons: Number(v.total_lessons), used_lessons: Number(v.used_lessons),
+        total_lessons: total, used_lessons: used,
       });
       setDetail((prev) => ({
         ...prev,
@@ -200,10 +223,10 @@ export default function Courses({ user }) {
       title: '操作', key: 'action', render: (_, c) => (
         <Space size={4} wrap onClick={(e) => e.stopPropagation()}>
           <Button size="small" onClick={() => openEdit(c)}>编辑</Button>
-          <Button size="small" danger onClick={() => del(c.id)}>删除</Button>
+          <Button size="small" danger loading={actingId === c.id} onClick={() => del(c.id)}>删除</Button>
           {c.status === 2 && <>
-            <Button size="small" type="primary" onClick={() => review(c.id, 'approve')}>通过</Button>
-            <Button size="small" onClick={() => review(c.id, 'reject')}>拒绝</Button>
+            <Button size="small" type="primary" loading={actingId === c.id} onClick={() => review(c.id, 'approve')}>通过</Button>
+            <Button size="small" loading={actingId === c.id} onClick={() => review(c.id, 'reject')}>拒绝</Button>
           </>}
         </Space>
       ),
@@ -296,22 +319,27 @@ export default function Courses({ user }) {
               <Select allowClear placeholder="未指定" options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
             </Form.Item>
           )}
-          <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }]}>
+          <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }, nonNegativeNumber('时长')]}>
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="默认总课节数" name="total_lessons" extra="学生报名该课程时的默认总课节数；与学期无关，可在学生管理里单独调整">
+          <Form.Item label="默认总课节数" name="total_lessons" rules={[nonNegativeInt('总课节数')]} extra="学生报名该课程时的默认总课节数；与学期无关，可在学生管理里单独调整">
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="课程总时长（小时）" name="hours" extra="仅供教师统计总体授课时长，不作为学员课节口径">
+          <Form.Item label="课程总时长（小时）" name="hours" rules={[nonNegativeNumber('课程总时长')]} extra="仅供教师统计总体授课时长，不作为学员课节口径">
             <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item label="描述" name="description">
             <Input.TextArea rows={3} />
           </Form.Item>
           {isAdmin && (
-            <Form.Item label="状态" name="status">
-              <Select options={[{ value: 1, label: '上架' }, { value: 0, label: '下架' }, { value: 2, label: '待审核' }]} />
-            </Form.Item>
+            <>
+              <Form.Item label="状态" name="status">
+                <Select options={[{ value: 1, label: '上架' }, { value: 0, label: '下架' }, { value: 2, label: '待审核' }]} />
+              </Form.Item>
+              <Form.Item label="排序" name="sort" rules={[nonNegativeInt('排序')]} extra="数字越小越靠前；编辑时保留原值，不填默认 0">
+                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </>
           )}
           {!isAdmin && <Typography.Paragraph type="secondary" style={{ margin: 0 }}>提交后将进入「待审核」，由管理员通过后上架。</Typography.Paragraph>}
         </Form>
@@ -327,10 +355,10 @@ export default function Courses({ user }) {
           总课节由报名时课程默认课节初始化；已上课节在教师打卡后自动 +1，这里可手动修正。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
-          <Form.Item label="总课节数" name="total_lessons" rules={[{ required: true, message: '请输入总课节数' }]}>
+          <Form.Item label="总课节数" name="total_lessons" rules={[{ required: true, message: '请输入总课节数' }, nonNegativeInt('总课节数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="已上课节数" name="used_lessons" rules={[{ required: true, message: '请输入已上课节数' }]}>
+          <Form.Item label="已上课节数" name="used_lessons" rules={[{ required: true, message: '请输入已上课节数' }, nonNegativeInt('已上课节数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
