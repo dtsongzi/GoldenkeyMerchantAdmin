@@ -83,14 +83,16 @@ export default function Logs() {
       render: (v) => <Tag color={LEVEL[v]?.color || 'default'}>{LEVEL[v]?.text || v}</Tag>,
     },
     {
-      title: '错误信息', dataIndex: 'message',
+      title: '错误信息', dataIndex: 'message', width: 320, ellipsis: true,
       render: (v, r) => (
-        <Button type="link" style={{ padding: 0, textAlign: 'left', whiteSpace: 'normal' }} onClick={() => setDetail(r)}>
-          {v}
-        </Button>
+        <Tooltip title={v}>
+          <Button type="link" style={{ padding: 0, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%' }} onClick={() => setDetail(r)}>
+            {v || '-'}
+          </Button>
+        </Tooltip>
       ),
     },
-    { title: '位置', dataIndex: 'url', width: 220, ellipsis: true, render: (v) => <Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text> },
+    { title: '位置', dataIndex: 'url', width: 200, ellipsis: true, render: (v) => <Text type="secondary" ellipsis style={{ fontSize: 12, display: 'block' }}>{v || '-'}</Text> },
     {
       title: '操作', width: 80,
       render: (_, r) => <Button type="link" size="small" onClick={() => setDetail(r)}>详情</Button>,
@@ -161,7 +163,7 @@ export default function Logs() {
 
         <Table
           rowKey="id" columns={columns} dataSource={rows} loading={loading} size="small"
-          scroll={{ x: 900 }}
+          tableLayout="fixed" scroll={{ x: 1000 }}
           pagination={{
             current: page, pageSize, total, showSizeChanger: true, showTotal: (t) => `共 ${t} 条`,
             onChange: (p, ps) => { setPage(p); setPageSize(ps); },

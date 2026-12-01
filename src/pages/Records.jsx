@@ -35,14 +35,17 @@ export default function Records({ user }) {
     { title: '学员', dataIndex: 'member_name', key: 'member_name', render: (v) => v || '-' },
     { title: '课程', dataIndex: 'course_title', key: 'course_title', render: (v) => v || '-' },
     { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (s) => s === 1 ? <Tag color="green">已上课</Tag> : <Tag color="red">缺勤</Tag> },
+    {
+      title: '状态', dataIndex: 'checkin_type', key: 'status',
+      render: (v) => v === 'makeup' ? <Tag color="gold">已补打卡</Tag> : <Tag color="green">已上课</Tag>,
+    },
   ];
 
   return (
     <>
       <Typography.Title level={4} style={{ marginTop: 0 }}>上课记录</Typography.Title>
       <Typography.Paragraph type="secondary">
-        {isAdmin ? '全部到课 / 缺勤记录，可按课程、教师、学生筛选' : '本人授课记录，可按课程、学生筛选'}
+        {isAdmin ? '全部已上课记录（由课程打卡生成），可按课程、教师、学生筛选' : '本人授课的已上课记录（由课程打卡生成），可按课程、学生筛选'}
       </Typography.Paragraph>
 
       <Card size="small" style={{ marginBottom: 14 }}>
@@ -60,7 +63,7 @@ export default function Records({ user }) {
         </Space>
       </Card>
 
-      <Table rowKey="id" dataSource={list} columns={columns} pagination={{ pageSize: 12, showSizeChanger: false }} locale={{ emptyText: '暂无记录' }} />
+      <Table rowKey="record_key" dataSource={list} columns={columns} pagination={{ pageSize: 12, showSizeChanger: false }} locale={{ emptyText: '暂无记录' }} />
     </>
   );
 }

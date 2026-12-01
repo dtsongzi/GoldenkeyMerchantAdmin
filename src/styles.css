@@ -90,8 +90,9 @@ button { font-family: inherit; cursor: pointer; }
 .row-main:hover { background: #faf8f3; }
 .expander { color: var(--muted); width: 28px; text-align: center; }
 .row-detail td { background: #fbfaf6; }
-.detail-box { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 6px 4px; }
-.detail-sec { font-size: 13px; }
+.detail-box { display: flex; flex-direction: column; gap: 16px; padding: 6px 4px; }
+.detail-sec { font-size: 13px; min-width: 0; }
+.detail-sec + .detail-sec { border-top: 1px dashed var(--border); padding-top: 14px; }
 .detail-sec > b { display: block; margin-bottom: 6px; color: var(--primary-dark); }
 .detail-sec p { margin: 0; color: var(--muted); line-height: 1.6; }
 .sub-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }

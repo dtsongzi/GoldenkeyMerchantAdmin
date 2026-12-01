@@ -63,7 +63,7 @@ export default function Students({ user }) {
   const columns = [
     { title: '姓名', dataIndex: 'name', key: 'name' },
     { title: '手机号', dataIndex: 'phone', key: 'phone', render: (v) => v || '-' },
-    { title: '预约次数', dataIndex: 'booking_count', key: 'booking_count', render: (v) => v || 0 },
+    { title: '排课次数', dataIndex: 'booking_count', key: 'booking_count', render: (v) => v || 0 },
     // 课时统一取学员课时台账（小时），与展开行的「总/已上/剩余课时」口径一致
     { title: '已上课时', key: 'done_hours', render: (_, m) => <b style={{ color: '#2c6b48' }}>{Number(m.done_hours ?? 0)} h</b> },
     { title: '未上课时', key: 'upcoming_hours', render: (_, m) => <b style={{ color: '#a8843a' }}>{Number(m.upcoming_hours ?? 0)} h</b> },
@@ -86,7 +86,7 @@ export default function Students({ user }) {
     if (!d) return <Typography.Text type="secondary">加载中…</Typography.Text>;
     const courseCols = [
       { title: '课程', dataIndex: 'title' },
-      { title: '预约次数', dataIndex: 'bookings' },
+      { title: '排课次数', dataIndex: 'bookings' },
       { title: '已完成', dataIndex: 'completed' },
       { title: '已完成课时', dataIndex: 'completed_hours', render: (v) => `${Number(v || 0).toFixed(1)} h` },
     ];
@@ -103,20 +103,23 @@ export default function Students({ user }) {
             : <Typography.Text type="secondary">该学员暂无课时记录（报名审核通过后自动生成）</Typography.Text>}
         </div>
         <div className="detail-sec">
+          <b>出勤统计</b>
+          <Space size={16} wrap style={{ color: 'var(--muted)' }}>
+            <span>排课 <b style={{ color: 'var(--text)' }}>{d.agg?.booking_count || 0}</b> 节</span>
+            <span>上课 <b style={{ color: '#2c6b48' }}>{d.agg?.record_count || 0}</b> 节</span>
+            <span>缺勤 <b className="text-danger">{d.agg?.absent || 0}</b> 节</span>
+            <span>已完成课时 <b style={{ color: '#2c6b48' }}>{Number(d.agg?.completed_hours || 0).toFixed(1)} h</b></span>
+          </Space>
+          <Typography.Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
+            统计口径：课程打卡生成上课记录；已过日期、状态正常但未打卡的课程记为缺勤。
+          </Typography.Paragraph>
+        </div>
+        <div className="detail-sec">
           <b>课程列表</b>
           {d.courses?.length
             ? <Table size="small" className="sub-table" rowKey="id" pagination={false} dataSource={d.courses} columns={courseCols} />
             : <Typography.Text type="secondary">暂无课程</Typography.Text>}
         </div>
-        {isAdmin && (
-          <div className="detail-sec">
-            <b>出勤统计</b>
-            <p>
-              预约 <b>{d.agg?.booking_count || 0}</b> 次 ｜ 上课 <b>{d.agg?.record_count || 0}</b> 次 ｜
-              缺勤 <b className="text-danger">{d.agg?.absent || 0}</b> 次
-            </p>
-          </div>
-        )}
         <div className="detail-sec">
           <b>课时分布（日历）</b>
           <CalendarHeat distribution={d.distribution || []} />
