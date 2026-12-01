@@ -83,10 +83,6 @@ function CheckinPanel({ user, isAdmin, teachers }) {
       message.info('已打卡课程请先撤销打卡后再修改学员');
       return;
     }
-    if (!picker.selected.length) {
-      message.warning('请至少选择一位学员');
-      return;
-    }
     setPicker((p) => ({ ...p, saving: true }));
     try {
       await api.setLessonStudents(
@@ -94,7 +90,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
         picker.selected,
         isAdmin ? (teacherId || picker.row.teacher_id) : undefined,
       );
-      message.success('学员已更新');
+      message.success(picker.selected.length ? '学员已更新' : '已清空学员');
       setPicker((p) => ({ ...p, open: false, saving: false }));
       load();
     } catch (e) {
@@ -157,7 +153,12 @@ function CheckinPanel({ user, isAdmin, teachers }) {
             size="small"
             type="link"
             title="点击切换学员"
-            style={{ color: names.length ? '#7fa22a' : '#d46b08', fontWeight: 600, padding: 0 }}
+            style={{
+              color: names.length ? '#7fa22a' : '#d46b08',
+              fontWeight: 600,
+              textDecoration: 'underline',
+              padding: 0,
+            }}
             onClick={() => openStudentPicker(r)}
           >
             {text}
@@ -238,7 +239,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
           />
         ) : <Empty description="暂无可选学员" />}
         <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0', fontSize: 12 }}>
-          确定后仅更新本节课学员名单，不触发打卡；已打卡课程需先撤销打卡才能修改。
+          可全部取消以清空名单，清空后该课程无法打卡；确定仅更新名单，不触发打卡。已打卡课程需先撤销打卡才能修改。
         </Typography.Paragraph>
       </Modal>
     </>
