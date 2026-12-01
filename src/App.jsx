@@ -46,9 +46,9 @@ function Shell({ user, onLogout, children }) {
     <Layout style={{ minHeight: '100vh' }}>
       <Sider width={220} style={{ background: '#1f1b16' }}>
         <div style={{ padding: '22px 18px 6px', color: '#e9c97a', fontWeight: 700, fontSize: 18 }}>
-          GoldenKey
+          金钥匙
           <Typography.Text style={{ display: 'block', fontSize: 11, color: '#8a8276', fontWeight: 400, marginTop: 4 }}>
-            钢琴工作室 · 商家后台
+            钢琴工作室 · 管理后台
           </Typography.Text>
         </div>
         <div style={{ margin: '0 14px 14px', padding: '8px 10px', background: '#2a241d', borderRadius: 8, fontSize: 12, color: '#e9c97a' }}>
