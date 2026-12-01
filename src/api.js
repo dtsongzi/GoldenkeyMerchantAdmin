@@ -21,10 +21,12 @@ async function request(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   // 后端 5xx 自动上报，管理员能在「错误日志」里看到接口异常
   if (res.status >= 500) {
+    // 带上服务端返回的内部错误摘要（data.detail），上报日志里能直接看到真实原因，不必翻服务端日志
+    const detail = data.detail || '';
     reportFrontendError({
-      message: `接口 ${path} 返回 HTTP ${res.status}`,
+      message: `接口 ${path} 返回 HTTP ${res.status}${detail ? `：${detail}` : ''}`,
       url: `${BASE}${path}`,
-      details: JSON.stringify({ status: res.status, method: options.method || 'GET', error: data.error || '' }),
+      details: JSON.stringify({ status: res.status, method: options.method || 'GET', error: data.error || '', detail }),
     });
   }
   if (!res.ok) {
