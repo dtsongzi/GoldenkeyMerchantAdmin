@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Tabs, Table, Tag, Button, Space, Typography, Card, DatePicker, Select, Statistic, Row, Col,
   Modal, Checkbox, Empty, Spin, App as AntApp,
@@ -324,6 +324,14 @@ function StatsPanel({ isAdmin, teachers }) {
   const [memberId, setMemberId] = useState(undefined);
   const [data, setData] = useState({ scope: 'month', summary: {}, days: [], details: [], students: [] });
   const [activeDate, setActiveDate] = useState('');
+  const detailRef = useRef(null);
+
+  // 「查看课程」：清掉日期筛选、确保按该学员过滤，并滚动到下方课程明细
+  const viewCourses = (id) => {
+    setMemberId(id);
+    setActiveDate('');
+    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const load = () => {
     const q = statMode === 'semester' ? { semesterId } : { month: month.format('YYYY-MM') };
@@ -436,7 +444,7 @@ function StatsPanel({ isAdmin, teachers }) {
               {
                 title: '操作', key: 'action', width: 120,
                 render: (_, r) => (
-                  <Typography.Link onClick={() => { setMemberId(r.memberId); setActiveDate(''); }}>
+                  <Typography.Link onClick={() => viewCourses(r.memberId)}>
                     查看课程
                   </Typography.Link>
                 ),
@@ -495,10 +503,12 @@ function StatsPanel({ isAdmin, teachers }) {
         </Card>
       )}
 
-      <Card size="small" title={`课程明细（含打卡状态）${activeDate ? ' · ' + activeDate : (data.scope === 'semester' ? ' · 学期' : ' · 本月')}${memberId ? ' · ' + (students.find((m) => m.id === memberId)?.name || '所选学员') : ''}`}>
-        <Table rowKey="lessonId" dataSource={data.details || []} columns={columns} size="small"
-          pagination={{ pageSize: 12, showSizeChanger: false }} locale={{ emptyText: '所选区间暂无课程' }} />
-      </Card>
+      <div ref={detailRef} style={{ scrollMarginTop: 16 }}>
+        <Card size="small" title={`课程明细（含打卡状态）${activeDate ? ' · ' + activeDate : (data.scope === 'semester' ? ' · 学期' : ' · 本月')}${memberId ? ' · ' + (students.find((m) => m.id === memberId)?.name || '所选学员') : ''}`}>
+          <Table rowKey="lessonId" dataSource={data.details || []} columns={columns} size="small"
+            pagination={{ pageSize: 12, showSizeChanger: false }} locale={{ emptyText: '所选区间暂无课程' }} />
+        </Card>
+      </div>
     </>
   );
 }
