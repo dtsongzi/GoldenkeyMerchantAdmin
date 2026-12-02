@@ -71,9 +71,10 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     const toOptions = (rows) => (Array.isArray(rows) ? rows : [])
       .filter((m) => m && m.id != null)
       .map((m) => ({ label: m.name || `学员${m.id}`, value: Number(m.id) }));
-    api.teacherMembers()
+    // 教师只能切换到本人学员；管理员仍可给任意学员绑定
+    const loadMembers = isAdmin ? api.listMembers() : api.teacherStudents();
+    loadMembers
       .then(toOptions)
-      .catch(() => api.teacherStudents().then(toOptions))
       .then((options) => setPicker((p) => ({ ...p, options, loading: false })))
       .catch(() => setPicker((p) => ({ ...p, loading: false })));
   };

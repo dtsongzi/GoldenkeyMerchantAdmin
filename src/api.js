@@ -119,7 +119,7 @@ export const api = {
   // 学生
   listMembers: () => request('/admin/members'),
   teacherStudents: () => request('/teacher/students'),
-  // 教师 / 管理员可选学员精简列表（打卡页切换学员用）
+  // 可选学员精简列表：教师仅本人学员、管理员全部（小程序切换学员用；网页按角色分别取）
   teacherMembers: () => request('/app/teacher/members'),
   studentDetail: (id) => request(`/admin/members/${id}/detail`),
   teacherStudentDetail: (id) => request(`/teacher/students/${id}/detail`),
