@@ -110,6 +110,8 @@ export const api = {
   teacherCourses: () => request('/teacher/courses'),
   createCourse: (body) => request('/admin/courses', { method: 'POST', body: JSON.stringify(body) }),
   applyCourse: (body) => request('/teacher/courses', { method: 'POST', body: JSON.stringify(body) }),
+  // 教师编辑本人课程基本信息（与小程序共用 /teacher/courses/:id，无删除接口）
+  updateTeacherCourse: (id, body) => request(`/teacher/courses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   updateCourse: (id, body) => request(`/admin/courses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteCourse: (id) => request(`/admin/courses/${id}`, { method: 'DELETE' }),
   reviewCourse: (id, action) => request(`/admin/courses/${id}/review`, { method: 'PUT', body: JSON.stringify({ action }) }),

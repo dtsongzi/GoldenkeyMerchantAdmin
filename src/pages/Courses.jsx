@@ -147,6 +147,9 @@ export default function Courses({ user }) {
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
         else await api.createCourse(body);
+      } else if (editing.id) {
+        // 教师编辑已有课程：只改基本信息，状态 / 教师 / 排序保持原值；教师无删除接口
+        await api.updateTeacherCourse(editing.id, body);
       } else {
         await api.applyCourse(body);
       }
@@ -226,18 +229,20 @@ export default function Courses({ user }) {
     { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
     { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v) => Number(v || 0) },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s) => <StatusTag s={s} /> },
-    ...(isAdmin ? [{
+    {
       title: '操作', key: 'action', render: (_, c) => (
         <Space size={4} wrap onClick={(e) => e.stopPropagation()}>
           <Button size="small" onClick={() => openEdit(c)}>编辑</Button>
-          <Button size="small" danger loading={actingId === c.id} onClick={() => del(c.id)}>删除</Button>
-          {c.status === 2 && <>
-            <Button size="small" type="primary" loading={actingId === c.id} onClick={() => review(c.id, 'approve')}>通过</Button>
-            <Button size="small" loading={actingId === c.id} onClick={() => review(c.id, 'reject')}>拒绝</Button>
+          {isAdmin && <>
+            <Button size="small" danger loading={actingId === c.id} onClick={() => del(c.id)}>删除</Button>
+            {c.status === 2 && <>
+              <Button size="small" type="primary" loading={actingId === c.id} onClick={() => review(c.id, 'approve')}>通过</Button>
+              <Button size="small" loading={actingId === c.id} onClick={() => review(c.id, 'reject')}>拒绝</Button>
+            </>}
           </>}
         </Space>
       ),
-    }] : []),
+    },
   ];
 
   const expandedRowRender = (record) => {
@@ -279,7 +284,7 @@ export default function Courses({ user }) {
     <>
       <Typography.Title level={4} style={{ marginTop: 0 }}>课程管理</Typography.Title>
       <Typography.Paragraph type="secondary">
-        {isAdmin ? '维护工作室课程，可编辑 / 删除 / 审核教师申请' : '仅查看本人课程，可提交新课申请待管理员审核'}
+        {isAdmin ? '维护工作室课程，可编辑 / 删除 / 审核教师申请' : '可编辑本人课程的全部基本信息、提交新课申请；课程不能删除'}
       </Typography.Paragraph>
       <Space style={{ marginBottom: 14 }}>
         <Button type="primary" onClick={openNew}>{isAdmin ? '+ 新增课程' : '+ 申请新增课程'}</Button>
@@ -303,7 +308,7 @@ export default function Courses({ user }) {
 
       <Modal
         open={!!editing}
-        title={isAdmin ? (editing?.id ? '编辑课程' : '新增课程') : '申请新增课程'}
+        title={editing?.id ? '编辑课程' : (isAdmin ? '新增课程' : '申请新增课程')}
         okText="保存" cancelText="取消" confirmLoading={saving}
         onOk={save} onCancel={() => setEditing(null)} forceRender
       >
@@ -344,7 +349,9 @@ export default function Courses({ user }) {
               </Form.Item>
             </>
           )}
-          {!isAdmin && <Typography.Paragraph type="secondary" style={{ margin: 0 }}>提交后将进入「待审核」，由管理员通过后上架。</Typography.Paragraph>}
+          {!isAdmin && <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+            {editing?.id ? '修改后直接保存，课程状态与归属保持不变。' : '提交后将进入「待审核」，由管理员通过后上架。'}
+          </Typography.Paragraph>}
         </Form>
       </Modal>
 
