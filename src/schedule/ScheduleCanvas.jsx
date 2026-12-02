@@ -57,7 +57,7 @@ const LessonBlock = memo(function LessonBlock({
 });
 
 export default function ScheduleCanvas({
-  days, lessons, allLessons, settings, viewMode, editable, selectedDate,
+  days, lessons, allLessons, settings, viewMode, editable, selectedDate, focusTick,
   teachers, classrooms, onBlank, onEdit, onMove, onResize,
   onContext, onSelectDate, scrollRef, onDelete,
   onPreview, onPreviewResize, onPreviewCancel,
@@ -572,7 +572,7 @@ export default function ScheduleCanvas({
       if (Math.abs(left - sc.scrollLeft) > sc.clientWidth * 1.5) sc.scrollLeft = left;
       else sc.scrollTo({ left, behavior: 'smooth' });
     }
-  }, [selectedDate, colW, days.length, scrollRef]);
+  }, [selectedDate, focusTick, colW, days.length, scrollRef]);
 
   const onScroll = (e) => {
     const el = e.currentTarget;

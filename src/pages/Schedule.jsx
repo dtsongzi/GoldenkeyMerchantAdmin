@@ -75,6 +75,9 @@ export default function Schedule({ user }) {
   const [viewMode, setViewMode] = useState('week');
   const [editing, setEditing] = useState(false);
   const [selectedDate, setSelectedDate] = useState(fmt(today));
+  // 定位请求计数：DatePicker 点「今天」等场景下 selectedDate 可能已是同一天，
+  // 单靠值变化不会触发画布重新定位；递增此计数强制画布把该列滚入可视区。
+  const [focusTick, setFocusTick] = useState(0);
 
   const [teachers, setTeachers] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
@@ -759,11 +762,13 @@ export default function Schedule({ user }) {
     // 连续课表按「选中日期」前后移动；窗口起点只保留给无学期兜底使用
     const d = addDays(parseLocal(clampToSem(selectedDate)), n);
     setSelectedDate(clampToSem(fmt(d)));
+    setFocusTick((t) => t + 1);
   };
   const changeView = (v) => setViewMode(v);
   const jumpTo = (d) => {
     if (!d) return;
     setSelectedDate(clampToSem(d.format('YYYY-MM-DD')));
+    setFocusTick((t) => t + 1);   // 即使选中同一天（如点「今天」）也强制重新定位
   };
   const exportExcel = async () => {
     try {
@@ -949,14 +954,14 @@ export default function Schedule({ user }) {
       {/* 区域 B：课表画布 */}
       <ScheduleCanvas
         days={days} lessons={displayLessons} allLessons={lessons} settings={settings} viewMode={viewMode}
-        editable={editing && canEdit} selectedDate={selectedDate}
+        editable={editing && canEdit} selectedDate={selectedDate} focusTick={focusTick}
         teachers={teachers} classrooms={classrooms} scrollRef={scrollRef}
         pendingNew={editor?.lesson ? null : pendingNew} replacedIds={replacedIds}
         draftDefaults={draftDefaults} defaultDurationMin={Number(template.durationMin) || 60}
         onBlank={openNew} onEdit={openEdit} onMove={handleMove} onResize={handleResize}
         onPreview={previewNew} onPreviewResize={resizePreview} onPreviewCancel={cancelPreview}
         onDelete={handleDelete} onContext={(lesson, x, y) => setCtx({ lesson, x, y })}
-        onSelectDate={(d) => setSelectedDate(clampToSem(d))}
+        onSelectDate={(d) => { setSelectedDate(clampToSem(d)); setFocusTick((t) => t + 1); }}
       />
 
       {/* 右键快捷菜单 */}
