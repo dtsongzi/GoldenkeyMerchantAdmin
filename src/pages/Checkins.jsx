@@ -28,6 +28,8 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   const [picker, setPicker] = useState({
     open: false, row: null, loading: false, saving: false, selected: [], options: [],
   });
+  // 课程处理弹窗：四个子动作共用一个「打卡」入口，选中即提交，无二次确认
+  const [actionPicker, setActionPicker] = useState({ open: false, row: null, submitting: false });
 
   const load = (nextRange = range) => {
     const q = {
@@ -100,28 +102,43 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   };
 
   const TYPE_TEXT = {
-    normal: { title: '打卡', ok: '确认打卡', tip: '确认这节课已完成？已上课次 +1。' },
-    makeup: { title: '补打卡', ok: '确认补打卡', tip: '非当天课程按补打卡记录，已上课次 +1。' },
-    student_cancel: { title: '学员取消', ok: '确认学员取消', tip: '记录为学员原因取消，不扣学员课次。' },
-    teacher_cancel: { title: '教师取消', ok: '确认教师取消', tip: '记录为教师原因取消，不扣学员课次。' },
+    normal: { title: '打卡', desc: '本节课已完成，学员已上课次 +1。' },
+    makeup: { title: '补打卡', desc: '非当天课程按补打卡记录，学员已上课次 +1。' },
+    student_cancel: { title: '学员取消', desc: '学员原因取消，不扣学员课次；需先绑定学员。' },
+    teacher_cancel: { title: '教师取消', desc: '教师原因取消，不扣学员课次；无需绑定学员。' },
   };
-  const doCheckin = (row, type) => {
+  // 当前课程可用的子动作：学员取消与已绑定学员联动；后端未返回新标志时按旧标志兜底
+  const actionsOf = (row) => {
+    const withStudents = hasStudents(row);
+    const studentCancel = row.canStudentCancel != null ? row.canStudentCancel : !!row.canCancel;
+    const teacherCancel = row.canTeacherCancel != null ? row.canTeacherCancel : !!row.canCancel;
+    const actions = [];
+    if (row.canCheckin && withStudents) actions.push('normal');
+    if (row.canMakeup && withStudents) actions.push('makeup');
+    if (studentCancel && withStudents) actions.push('student_cancel');
+    if (teacherCancel) actions.push('teacher_cancel');
+    return actions;
+  };
+  // 只暴露一个「打卡」入口：点击后选择子动作，选中立即提交
+  const openActionPicker = (row) => {
+    if (!actionsOf(row).length) return;
+    setPicker((p) => ({ ...p, open: false }));
+    setActionPicker({ open: true, row, submitting: false });
+  };
+  const runAction = async (type) => {
+    const row = actionPicker.row;
     const cfg = TYPE_TEXT[type];
-    if (!cfg) return;
-    if ((type === 'normal' || type === 'makeup') && !hasStudents(row)) return;
-    setPicker((p) => ({ ...p, open: false })); // 先关学员弹窗，避免与确认弹窗叠加
-    modal.confirm({
-      title: `${cfg.title}：${row.title || '课程'}？`,
-      content: `${row.slot_date} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)} · ${row.teacher_name || ''} · ${cfg.tip}`,
-      okText: cfg.ok, cancelText: '取消',
-      onOk: async () => {
-        try {
-          const r = await api.doCheckin(row.id, type);
-          message.success(r && r.already ? '已处理过' : `${cfg.title}成功`);
-          load();
-        } catch (e) { message.error(e.message || `${cfg.title}失败`); }
-      },
-    });
+    if (!row || !cfg || actionPicker.submitting) return;
+    setActionPicker((p) => ({ ...p, submitting: true }));
+    try {
+      const r = await api.doCheckin(row.id, type);
+      message.success(r && r.already ? '已处理过' : `${cfg.title}成功`);
+      setActionPicker({ open: false, row: null, submitting: false });
+      load();
+    } catch (e) {
+      message.error(e.message || `${cfg.title}失败`);
+      setActionPicker((p) => ({ ...p, submitting: false }));
+    }
   };
 
   const undo = (row) => {
@@ -190,21 +207,13 @@ function CheckinPanel({ user, isAdmin, teachers }) {
             </Space>
           );
         }
-        if (!r.canCheckin && !r.canMakeup && !r.canCancel) {
+        if (!actionsOf(r).length) {
           return <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {r.inCurrentSemester === false ? '非当前学期' : '—'}
           </Typography.Text>;
         }
-        return (
-          <Space size={4} wrap>
-            {r.canCheckin && <Button size="small" type="primary" disabled={!hasStudents(r)} onClick={() => doCheckin(r, 'normal')}>打卡</Button>}
-            {r.canMakeup && <Button size="small" disabled={!hasStudents(r)} onClick={() => doCheckin(r, 'makeup')}>补打卡</Button>}
-            {r.canCancel && <>
-              <Button size="small" onClick={() => doCheckin(r, 'student_cancel')}>学员取消</Button>
-              <Button size="small" onClick={() => doCheckin(r, 'teacher_cancel')}>教师取消</Button>
-            </>}
-          </Space>
-        );
+        // 打卡 / 补打卡 / 学员取消 / 教师取消是同一动作的子选项，只露出一个入口
+        return <Button size="small" type="primary" onClick={() => openActionPicker(r)}>打卡</Button>;
       },
     },
   ];
@@ -212,7 +221,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：当天/过去显示「打卡 / 补打卡」；另有「学员取消 / 教师取消」，两种取消只记状态，不扣学员课次。
+        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：统一点击「打卡」后选择打卡 / 补打卡 / 学员取消 / 教师取消，选中即提交。打卡与补打卡需先绑定学员，学员取消同样需已绑定学员；教师取消无需学员。两种取消只记状态，不扣学员课次。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
@@ -257,7 +266,45 @@ function CheckinPanel({ user, isAdmin, teachers }) {
           />
         ) : <Empty description="暂无可选学员" />}
         <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0', fontSize: 12 }}>
-          可全部取消以清空名单，清空后该课程无法打卡；确定仅更新名单，不触发打卡。已打卡课程需先撤销打卡才能修改。
+          可全部取消以清空名单，清空后该课程无法打卡、补打卡或学员取消；确定仅更新名单，不触发打卡。已打卡课程需先撤销打卡才能修改。
+        </Typography.Paragraph>
+      </Modal>
+
+      <Modal
+        title="课程打卡"
+        open={actionPicker.open}
+        footer={null}
+        onCancel={() => { if (!actionPicker.submitting) setActionPicker((p) => ({ ...p, open: false, row: null })); }}
+        destroyOnClose
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
+          {actionPicker.row
+            ? `${actionPicker.row.slot_date} ${String(actionPicker.row.start_time).slice(0, 5)}–${String(actionPicker.row.end_time).slice(0, 5)} · ${actionPicker.row.title || '课程'} · ${actionPicker.row.teacher_name || ''}`
+            : ''}
+        </Typography.Paragraph>
+        <Space direction="vertical" style={{ width: '100%' }} size={8}>
+          {actionPicker.row && actionsOf(actionPicker.row).map((type) => (
+            <Button
+              key={type}
+              block
+              disabled={actionPicker.submitting}
+              onClick={() => runAction(type)}
+              style={{
+                height: 'auto', padding: '12px 16px', textAlign: 'left',
+                borderColor: type === 'teacher_cancel' || type === 'student_cancel' ? '#ffa39e' : '#d9e8a9',
+              }}
+            >
+              <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>
+                {TYPE_TEXT[type].title}
+              </span>
+              <span style={{ display: 'block', color: '#8c8c8c', fontSize: 12, fontWeight: 400, marginTop: 2 }}>
+                {TYPE_TEXT[type].desc}
+              </span>
+            </Button>
+          ))}
+        </Space>
+        <Typography.Paragraph type="secondary" style={{ margin: '14px 0 0', fontSize: 12 }}>
+          选择子动作后将立即记录，不再二次确认；操作完成后可在「撤销」中回退。
         </Typography.Paragraph>
       </Modal>
     </>
