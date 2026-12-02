@@ -10,7 +10,7 @@ import {
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
 import {
-  DEFAULT_SETTINGS, repeatLabel,
+  DEFAULT_SETTINGS, REPEAT_OPTIONS, repeatLabel,
   fmt, addDays, parseLocal, toTimeStr, timeOverlap,
 } from '../schedule/utils.js';
 import ScheduleCanvas from '../schedule/ScheduleCanvas.jsx';
@@ -619,8 +619,8 @@ export default function Schedule({ user }) {
     defaultCourseTitle: courses.find((c) => c.id === template.courseId)?.title || '',
     defaultDurationMin: Number(template.durationMin) || 60,
     defaultRemark: template.remark,
-    // 重复选项只在新建课程弹窗内出现，模板预设不再带入
-    defaultRepeat: 'none',
+    // 重复规则取顶部模板预设，新建课程弹窗内仍可再调整
+    defaultRepeat: template.repeat || 'none',
     semesters,
     defaultSemesterId: activeSemesterId,
   }), [teachers, classrooms, courses, members, isAdmin, myTeacherId, settings, editor, viewMode, template, semesters, activeSemesterId]);
@@ -819,7 +819,7 @@ export default function Schedule({ user }) {
       {/* 课程模板预设：仅编辑态展示 */}
       {editing && (
         <div className="sc-quick sc-template sc-noprint">
-          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；课程时长默认取所选课程的单次时长，可手动调整；重复规则请在新建课程弹窗内选择</span></div>
+          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；课程时长默认取所选课程的单次时长，可手动调整；重复规则这里选好后，新建弹窗内仍可调整</span></div>
           <div className="sc-quick-fields">
             <div className="sc-qf"><label>上课教师 {!isAdmin && '（本人）'}</label>
               {isAdmin ? (
@@ -844,6 +844,10 @@ export default function Schedule({ user }) {
             <div className="sc-qf"><label>教室</label>
               <Select placeholder="选择教室" options={roomOptions} value={template.classroomId}
                 onChange={(v) => setTemplate({ ...template, classroomId: v })} />
+            </div>
+            <div className="sc-qf"><label>重复</label>
+              <Select options={REPEAT_OPTIONS} value={template.repeat || 'none'}
+                onChange={(v) => setTemplate((t) => ({ ...t, repeat: v }))} />
             </div>
             <div className="sc-qf wide"><label>备注</label>
               <Input placeholder="如：带教材" value={template.remark}
