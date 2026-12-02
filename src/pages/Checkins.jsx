@@ -452,7 +452,7 @@ function StatsPanel({ isAdmin, teachers }) {
               },
             ]} />
           <Typography.Title level={5} style={{ marginTop: 18, marginBottom: 10 }}>每个课程的统计</Typography.Title>
-          <Table rowKey={(r) => r.courseId || r.title} size="small" dataSource={(data.students || []).find((s) => s.memberId === memberId)?.courses || []} pagination={false}
+          <Table rowKey={(r) => r.courseId || r.title} size="small" dataSource={(data.students || []).find((s) => Number(s.memberId) === Number(memberId))?.courses || []} pagination={false}
             locale={{ emptyText: '所选区间暂无课程统计' }}
             columns={[
               { title: '课程', dataIndex: 'title', key: 'title' },
