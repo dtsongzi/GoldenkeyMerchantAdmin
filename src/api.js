@@ -95,6 +95,10 @@ export const api = {
 
   teachers: () => request('/teachers'),
 
+  // 教师本人资料（侧边栏头像弹窗用；与小程序共用 /teacher/profile）
+  teacherProfile: () => request('/teacher/profile'),
+  updateTeacherProfile: (body) => request('/teacher/profile', { method: 'PUT', body: JSON.stringify(body) }),
+
   // 教师管理（管理员）：档案 + 登录账号
   listAdminTeachers: (q = {}) => request('/admin/teachers' + qs(q)),
   // 单条详情：含履历与照片（列表为控制体积不含 base64 照片）

@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Layout, Menu, Button, Typography, Badge, Spin } from 'antd';
+import { Layout, Menu, Button, Typography, Badge, Spin, Avatar, Tooltip } from 'antd';
 import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined } from '@ant-design/icons';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -14,6 +14,7 @@ import Checkins from './pages/Checkins.jsx';
 import Semesters from './pages/Semesters.jsx';
 import Classrooms from './pages/Classrooms.jsx';
 import Logs from './pages/Logs.jsx';
+import TeacherProfileModal from './components/TeacherProfileModal.jsx';
 import { api, currentUser } from './api.js';
 
 const { Sider, Content } = Layout;
@@ -22,6 +23,14 @@ function Shell({ user, onLogout, children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [pending, setPending] = useState(0);
+  const [profile, setProfile] = useState(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  // 教师资料只在侧边栏需要头像/姓名，管理员不请求教师专属接口
+  const loadProfile = () => {
+    if (user?.role !== 'teacher') return;
+    api.teacherProfile().then(setProfile).catch(() => {});
+  };
+  useEffect(loadProfile, [user?.role]);
   useEffect(() => {
     const refresh = () => api.enrollmentStats().then((s) => setPending(s.pending || 0)).catch(() => {});
     refresh();
@@ -43,13 +52,27 @@ function Shell({ user, onLogout, children }) {
     { key: '/logs', icon: <BugOutlined />, label: '错误日志', adminOnly: true },
   ];
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider width={220} style={{ background: '#1f1b16' }}>
-        <div style={{ padding: '22px 18px 6px', color: '#e9c97a', fontWeight: 700, fontSize: 18 }}>
+    <>
+      <Layout style={{ minHeight: '100vh' }}>
+        <Sider width={220} style={{ background: '#1f1b16' }}>
+        <div style={{ position: 'relative', padding: '22px 46px 6px 18px', color: '#e9c97a', fontWeight: 700, fontSize: 18 }}>
           金钥匙
           <Typography.Text style={{ display: 'block', fontSize: 11, color: '#8a8276', fontWeight: 400, marginTop: 4 }}>
             钢琴工作室 · 管理后台
           </Typography.Text>
+          <Tooltip title={user?.role === 'teacher' ? '个人资料设置' : '管理员'}>
+            <Avatar
+              src={user?.role === 'teacher' ? profile?.avatar || undefined : undefined}
+              size={36}
+              onClick={() => { if (user?.role === 'teacher') setProfileOpen(true); }}
+              style={{
+                position: 'absolute', right: 10, top: 20, cursor: user?.role === 'teacher' ? 'pointer' : 'default',
+                background: '#6b5a35', color: '#e9c97a', fontSize: 14, border: '2px solid #a98b4a',
+              }}
+            >
+              {user?.role === 'teacher' ? (profile?.name || '师').slice(0, 1) : '管'}
+            </Avatar>
+          </Tooltip>
         </div>
         <div style={{ margin: '0 14px 14px', padding: '8px 10px', background: '#2a241d', borderRadius: 8, fontSize: 12, color: '#e9c97a' }}>
           {user?.role === 'admin' ? '管理员' : '教师'} · {user?.username || ''}
@@ -70,11 +93,20 @@ function Shell({ user, onLogout, children }) {
         >
           退出登录
         </Button>
-      </Sider>
-      <Layout>
-        <Content style={{ padding: 26 }}>{children}</Content>
+        </Sider>
+        <Layout>
+          <Content style={{ padding: 26 }}>{children}</Content>
+        </Layout>
       </Layout>
-    </Layout>
+      {user?.role === 'teacher' && (
+        <TeacherProfileModal
+          open={profileOpen}
+          profile={profile}
+          onClose={() => setProfileOpen(false)}
+          onSaved={loadProfile}
+        />
+      )}
+    </>
   );
 }
 
