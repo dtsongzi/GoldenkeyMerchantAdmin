@@ -4,7 +4,6 @@ import {
 } from 'antd';
 import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
-import { CalendarHeat } from '../components/Heat.jsx';
 
 export default function Students({ user }) {
   const { message } = AntApp.useApp();
@@ -13,7 +12,7 @@ export default function Students({ user }) {
   const [list, setList] = useState([]);
   const [expanded, setExpanded] = useState(null);
   const [detail, setDetail] = useState({});
-  const [hours, setHours] = useState({});          // memberId -> 课节台账
+  const [hours, setHours] = useState({});          // memberId -> 课次台账
   const [lessonEdit, setLessonEdit] = useState(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -47,10 +46,10 @@ export default function Students({ user }) {
     const v = await form.validateFields();
     const total = Number(v.total_lessons), used = Number(v.used_lessons);
     if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
-      message.warning('课节数须为非负整数');
+      message.warning('课次数须为非负整数');
       return;
     }
-    if (used > total) { message.warning('已上课节数不能大于总课节数'); return; }
+    if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
     setSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.memberId, lessonEdit.courseId, {
@@ -61,7 +60,7 @@ export default function Students({ user }) {
         [lessonEdit.memberId]: (prev[lessonEdit.memberId] || []).map((x) =>
           x.course_id === lessonEdit.courseId ? { ...x, ...updated } : x),
       }));
-      message.success('课节数已更新');
+      message.success('课次数已更新');
       setLessonEdit(null);
     } catch (e) { message.error(e.message); }
     finally { setSaving(false); }
@@ -77,9 +76,9 @@ export default function Students({ user }) {
   const columns = [
     { title: '姓名', dataIndex: 'name', key: 'name' },
     { title: '手机号', dataIndex: 'phone', key: 'phone', render: (v) => v || '-' },
-    { title: '排课课节', dataIndex: 'booking_count', key: 'booking_count', render: (v) => v || 0 },
-    { title: '已上课节', key: 'done_lessons', render: (_, m) => <b style={{ color: '#2c6b48' }}>{Number(m.done_lessons ?? 0)}</b> },
-    { title: '未上课节', key: 'upcoming_lessons', render: (_, m) => <b style={{ color: '#a8843a' }}>{Number(m.upcoming_lessons ?? 0)}</b> },
+    { title: '排课课次', dataIndex: 'booking_count', key: 'booking_count', render: (v) => v || 0 },
+    { title: '已上课次', key: 'done_lessons', render: (_, m) => <b style={{ color: '#2c6b48' }}>{Number(m.done_lessons ?? 0)}</b> },
+    { title: '未上课次', key: 'upcoming_lessons', render: (_, m) => <b style={{ color: '#a8843a' }}>{Number(m.upcoming_lessons ?? 0)}</b> },
     { title: '注册时间', dataIndex: 'created_at', key: 'created_at', render: (v) => v || '-' },
   ];
   if (isAdmin) {
@@ -108,7 +107,7 @@ export default function Students({ user }) {
                 Number(m.status) === 0 ? '已解封' : '已封禁', m.id)}>
               {Number(m.status) === 0 ? '解封' : '封禁'}
             </Button>
-            <Popconfirm title="确认删除该学员？" description="删除后学员无法登录，历史课节记录保留"
+            <Popconfirm title="确认删除该学员？" description="删除后学员无法登录，历史课次记录保留"
               onConfirm={() => runAction(api.deleteMember(m.id), '学员已删除', m.id)}>
               <Button size="small" type="link" danger icon={<DeleteOutlined />} loading={actingId === m.id}>删除</Button>
             </Popconfirm>
@@ -121,11 +120,11 @@ export default function Students({ user }) {
   const hourCols = (memberId) => [
     { title: '课程', dataIndex: 'course_title', key: 'course_title' },
     { title: '授课教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
-    { title: '总课节', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
-    { title: '已上课节', dataIndex: 'used_lessons', key: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-    { title: '剩余课节', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
+    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
+    { title: '已上课次', dataIndex: 'used_lessons', key: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
+    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
     { title: '操作', key: 'op', render: (_, r) => (
-      <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openLessonEdit(memberId, r)}>修改课节</Button>
+      <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openLessonEdit(memberId, r)}>修改课次</Button>
     ) },
   ];
 
@@ -134,7 +133,7 @@ export default function Students({ user }) {
     if (!d) return <Typography.Text type="secondary">加载中…</Typography.Text>;
     const courseCols = [
       { title: '课程', dataIndex: 'title' },
-      { title: '排课课节', dataIndex: 'bookings' },
+      { title: '排课课次', dataIndex: 'bookings' },
       { title: '已完成', dataIndex: 'completed' },
       { title: '已完成时长(h)', dataIndex: 'completed_hours', render: (v) => Number(v || 0).toFixed(1) },
     ];
@@ -142,13 +141,13 @@ export default function Students({ user }) {
     return (
       <div className="detail-box" onClick={(e) => e.stopPropagation()}>
         <div className="detail-sec">
-          <Space align="center" size={8}><b>课程课节台账</b><Tag color="blue">单位：课节</Tag></Space>
+          <Space align="center" size={8}><b>课程课次台账</b><Tag color="blue">单位：课次</Tag></Space>
           <Typography.Paragraph type="secondary" style={{ margin: '6px 0 10px' }}>
-            报名通过时按课程默认课节数初始化；每次上课打卡后已上课节 +1。管理员 / 教师可手动修改。总时长仅供教师统计。
+            报名通过时按课程默认课次数初始化；每次上课打卡后已上课次 +1。管理员 / 教师可手动修改。总时长仅供教师统计。
           </Typography.Paragraph>
           {rows.length
             ? <Table size="small" className="sub-table" rowKey="id" pagination={false} dataSource={rows} columns={hourCols(record.id)} />
-            : <Typography.Text type="secondary">该学员暂无课节记录（报名审核通过后自动生成）</Typography.Text>}
+            : <Typography.Text type="secondary">该学员暂无课次记录（报名审核通过后自动生成）</Typography.Text>}
         </div>
         <div className="detail-sec">
           <b>出勤统计</b>
@@ -158,7 +157,7 @@ export default function Students({ user }) {
             <span>缺勤 <b className="text-danger">{d.agg?.absent || 0}</b> 节</span>
           </Space>
           <Typography.Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
-            统计口径：课程打卡生成上课记录；学员取消 / 教师取消不计上课、不扣课节；已过日期、状态正常但未打卡的课程记为缺勤。
+            统计口径：课程打卡生成上课记录；学员取消 / 教师取消不计上课、不扣课次；已过日期、状态正常但未打卡的课程记为缺勤。
           </Typography.Paragraph>
         </div>
         <div className="detail-sec">
@@ -166,10 +165,6 @@ export default function Students({ user }) {
           {d.courses?.length
             ? <Table size="small" className="sub-table" rowKey="id" pagination={false} dataSource={d.courses} columns={courseCols} />
             : <Typography.Text type="secondary">暂无课程</Typography.Text>}
-        </div>
-        <div className="detail-sec">
-          <b>课节分布（日历）</b>
-          <CalendarHeat distribution={d.distribution || []} />
         </div>
       </div>
     );
@@ -191,7 +186,7 @@ export default function Students({ user }) {
         />
       </Card>
 
-      <Modal open={!!lessonEdit} title="修改学生课节数" onCancel={() => setLessonEdit(null)}
+      <Modal open={!!lessonEdit} title="修改学生课次数" onCancel={() => setLessonEdit(null)}
         onOk={saveLesson} okText="保存" cancelText="取消" confirmLoading={saving} destroyOnClose>
         {lessonEdit && (
           <>
@@ -199,22 +194,22 @@ export default function Students({ user }) {
               学员：{lessonEdit.record.member_name || ''} ｜ 课程：{lessonEdit.record.course_title || ''}
             </Typography.Paragraph>
             <Form form={form} layout="vertical" preserve={false}>
-              <Form.Item name="total_lessons" label="总课节数" rules={[
-                { required: true, message: '请输入总课节数' },
+              <Form.Item name="total_lessons" label="总课次数" rules={[
+                { required: true, message: '请输入总课次数' },
                 { validator: (_, v) => {
                   if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
-                  return Promise.reject(new Error('总课节数须为非负整数'));
+                  return Promise.reject(new Error('总课次数须为非负整数'));
                 } },
               ]}>
                 <InputNumber min={0} precision={0} style={{ width: '100%' }} />
               </Form.Item>
-              <Form.Item name="used_lessons" label="已上课节数" rules={[
-                { required: true, message: '请输入已上课节数' },
+              <Form.Item name="used_lessons" label="已上课次数" rules={[
+                { required: true, message: '请输入已上课次数' },
                 { validator: (_, v) => {
                   if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
-                  return Promise.reject(new Error('已上课节数须为非负整数'));
+                  return Promise.reject(new Error('已上课次数须为非负整数'));
                 } },
-              ]} extra="剩余课节 = 总课节 - 已上课节">
+              ]} extra="剩余课次 = 总课次 - 已上课次">
                 <InputNumber min={0} precision={0} style={{ width: '100%' }} />
               </Form.Item>
             </Form>

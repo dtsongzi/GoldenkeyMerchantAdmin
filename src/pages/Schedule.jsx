@@ -10,7 +10,7 @@ import {
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.js';
 import {
-  DEFAULT_SETTINGS, REPEAT_OPTIONS, repeatLabel,
+  DEFAULT_SETTINGS, repeatLabel,
   fmt, addDays, parseLocal, toTimeStr, timeOverlap,
 } from '../schedule/utils.js';
 import ScheduleCanvas from '../schedule/ScheduleCanvas.jsx';
@@ -616,13 +616,11 @@ export default function Schedule({ user }) {
     defaultCourseId: template.courseId,
     defaultCourseTitle: courses.find((c) => c.id === template.courseId)?.title || '',
     defaultRemark: template.remark,
-    defaultRepeat: template.repeat,
+    // 重复选项只在新建课程弹窗内出现，模板预设不再带入
+    defaultRepeat: 'none',
     semesters,
     defaultSemesterId: activeSemesterId,
   }), [teachers, classrooms, courses, members, isAdmin, myTeacherId, settings, editor, viewMode, template, semesters, activeSemesterId]);
-
-  const seriesCount = editor?.lesson?.series_id
-    ? lessons.filter((l) => l.series_id === editor.lesson.series_id).length : 0;
 
   // 按模板重复规则算出「创建日期之后、学期结束之前」的日期；往前的日期不碰
   const repeatDatesAfter = (baseDate, repeat) => {
@@ -686,7 +684,7 @@ export default function Schedule({ user }) {
   };
 
   const submitEditor = async (form) => {
-    const { scope, repeat, ...body } = form;
+    const { repeat, ...body } = form;
     if (body.start_time >= body.end_time) { message.warning('结束时间需晚于开始时间'); return; }
     if (!editor.lesson) {
       // 拖拽新建：改动预览期被覆盖的旧课已从画布移除，保存时按最新改动写库
@@ -719,13 +717,6 @@ export default function Schedule({ user }) {
       } catch { /* mutate 已提示 */ }
       return;
     }
-    if (scope === 'series') {
-      const ids = lessons.filter((l) => l.series_id === editor.lesson.series_id).map((l) => l.id);
-      await mutate('修改整个系列', () => api.updateLessonSeries(editor.lesson.series_id, body));
-      closeEditor();
-      message.success(`已统一修改 ${ids.length} 节课`);
-      return;
-    }
     const candidate = { slot_date: body.slot_date, start_time: body.start_time, end_time: body.end_time,
       teacher_id: body.teacher_id, classroom_id: body.classroom_id };
     try {
@@ -754,11 +745,6 @@ export default function Schedule({ user }) {
       await mutate('删除课程', () => api.deleteLesson(lesson.id));
       message.info('课程已删除，本次编辑内可点击「取消编辑」恢复');
     } catch { /* mutate 已提示 */ }
-  };
-  const handleDeleteSeries = async (seriesId) => {
-    const ids = lessons.filter((l) => l.series_id === seriesId).map((l) => l.id);
-    closeEditor();
-    await mutate('删除整个系列', () => api.deleteLessonSeries(seriesId)).catch(() => {});
   };
   const handleDuplicate = async (lesson) => {
     setCtx(null);
@@ -838,7 +824,7 @@ export default function Schedule({ user }) {
       {/* 课程模板预设：仅编辑态展示 */}
       {editing && (
         <div className="sc-quick sc-template sc-noprint">
-          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；重复规则仅在创建后按学期范围向后排课，不改动之前的日期</span></div>
+          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；重复规则请在新建课程弹窗内选择</span></div>
           <div className="sc-quick-fields">
             <div className="sc-qf"><label>上课教师 {!isAdmin && '（本人）'}</label>
               {isAdmin ? (
@@ -855,10 +841,6 @@ export default function Schedule({ user }) {
             <div className="sc-qf"><label>教室</label>
               <Select placeholder="选择教室" options={roomOptions} value={template.classroomId}
                 onChange={(v) => setTemplate({ ...template, classroomId: v })} />
-            </div>
-            <div className="sc-qf"><label>重复</label>
-              <Select options={REPEAT_OPTIONS} value={template.repeat}
-                onChange={(v) => setTemplate({ ...template, repeat: v })} />
             </div>
             <div className="sc-qf wide"><label>备注</label>
               <Input placeholder="如：带教材" value={template.remark}
@@ -984,10 +966,10 @@ export default function Schedule({ user }) {
       {/* 新建 / 编辑弹窗 */}
       {editor && (
         <LessonModal key={editorKey} open meta={editorMeta} lesson={editor.lesson} readOnly={!!editor.readOnly}
-          initial={editor.initial} seriesCount={seriesCount} busy={busy}
+          initial={editor.initial} busy={busy}
           onFormChange={editor.lesson ? undefined : onDraftChange}
           onCancel={closeEditor} onSubmit={submitEditor}
-          onDelete={handleDelete} onDeleteSeries={handleDeleteSeries} />
+          onDelete={handleDelete} />
       )}
 
       {/* 本地快照列表：最多 3 份，选中一份载入（暂时覆盖课表，点「完成编辑」写库） */}

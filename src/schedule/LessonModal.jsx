@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Modal, Select, Input, DatePicker, TimePicker, Radio, Button, Space, Typography, Popconfirm,
+  Modal, Select, Input, DatePicker, TimePicker, Radio, Button, Space, Typography,
 } from 'antd';
 import dayjs from 'dayjs';
 import { LESSON_STATUS, REPEAT_OPTIONS, repeatLabel, hhmm, parseTime, toTimeStr, snapHour, weekOf } from './utils.js';
@@ -29,7 +29,6 @@ function initialForm(lesson, initial, meta) {
       end: parseTime(lesson.end_time),
       remark: lesson.remark || '',
       lesson_status: lesson.lesson_status || 'normal',
-      scope: 'single',
       semester_id: lesson.semester_id ?? undefined,
       repeat: 'none',
     };
@@ -46,15 +45,14 @@ function initialForm(lesson, initial, meta) {
     end: Math.min(meta.settings?.endHour ?? 21, s + (initial?.end && initial.end > s ? initial.end - s : 1)),
     remark: meta.defaultRemark || '',
       lesson_status: 'normal',
-      scope: 'single',
       semester_id: meta.defaultSemesterId ?? initial?.semesterId ?? undefined,
       repeat: meta.defaultRepeat || 'none',
     };
   }
 
 export default function LessonModal({
-  open, lesson, initial, meta, seriesCount = 0, busy, onFormChange,
-  onCancel, onSubmit, onDelete, onDeleteSeries, readOnly = false,
+  open, lesson, initial, meta, busy, onFormChange,
+  onCancel, onSubmit, onDelete, readOnly = false,
 }) {
   const [f, setF] = useState(() => initialForm(lesson, initial, meta));
   const [err, setErr] = useState('');
@@ -65,8 +63,6 @@ export default function LessonModal({
   changeRef.current = onFormChange;
   useEffect(() => { changeRef.current?.(f); }, [f]);
   const settings = meta.settings || { startHour: 7, endHour: 21 };
-  const isSeries = !!lesson?.series_id;
-  const applySeries = isSeries && f.scope === 'series';
 
   const courseOptions = (meta.courses || []).map((c) => ({
     value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}`,
@@ -93,7 +89,6 @@ export default function LessonModal({
       end_time: toTimeStr(f.end),
       remark: f.remark || '',
       lesson_status: f.lesson_status,
-      scope: f.scope,
       semester_id: f.semester_id ?? null,
       repeat: f.repeat,
     });
@@ -102,7 +97,7 @@ export default function LessonModal({
   return (
     <Modal
       open={open}
-      title={readOnly ? '课程详情' : (lesson ? (applySeries ? '修改整个循环系列' : '编辑课程') : '新建课程')}
+      title={readOnly ? '课程详情' : (lesson ? '编辑课程' : '新建课程')}
       width={560}
       onCancel={onCancel}
       mask={{ closable: false }}
@@ -119,12 +114,6 @@ export default function LessonModal({
               {lesson && (
                 <Space>
                   <Button danger size="small" onClick={() => onDelete(lesson)}>删除本节</Button>
-                  {isSeries && (
-                    <Popconfirm title={`删除整个系列的 ${seriesCount} 节课？`} okText="删除系列" cancelText="取消"
-                      onConfirm={() => onDeleteSeries(lesson.series_id)}>
-                      <Button danger size="small">删除整个系列</Button>
-                    </Popconfirm>
-                  )}
                 </Space>
               )}
             </div>
@@ -141,21 +130,6 @@ export default function LessonModal({
           当前为只读查看模式，点击课表工具栏「编辑课表」后可修改课程。
         </Typography.Paragraph>
       )}
-      {isSeries && !readOnly && (
-        <div className="sc-scope">
-          <span className="sc-scope-label">应用范围</span>
-          <Radio.Group value={f.scope} onChange={(e) => set({ scope: e.target.value })}>
-            <Radio value="single">仅本节（脱离循环，成为单次课）</Radio>
-            <Radio value="series">整个系列（共 {seriesCount} 节）</Radio>
-          </Radio.Group>
-        </div>
-      )}
-      {isSeries && readOnly && (
-        <div className="sc-scope">
-          <span className="sc-scope-label">循环系列</span>共 {seriesCount} 节课
-        </div>
-      )}
-
       <div className="sc-form-grid">
         <div className="sc-form-item sc-span2">
           <label>课程名称 <em>*</em></label>
@@ -209,8 +183,7 @@ export default function LessonModal({
         <div className="sc-form-item">
           <label>上课日期</label>
           <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" value={f.slot_date ? dayjs(f.slot_date) : null}
-            disabled={readOnly || applySeries} onChange={(d) => set({ slot_date: d ? d.format('YYYY-MM-DD') : '' })} />
-          {applySeries && <span className="sc-hint">统一修改时不改变各节课日期</span>}
+            disabled={readOnly} onChange={(d) => set({ slot_date: d ? d.format('YYYY-MM-DD') : '' })} />
         </div>
         <div className="sc-form-item">
           <label>时段</label>
@@ -248,7 +221,6 @@ export default function LessonModal({
       {f.slot_date && (
         <div className="sc-form-summary">
           {f.slot_date} {weekOf(f.slot_date)} · {hhmm(f.start)}–{hhmm(f.end)}
-          {applySeries ? ' · 将同步到整个系列' : ''}
           {!lesson && f.repeat && f.repeat !== 'none'
             ? ` · ${repeatLabel(f.repeat)}至学期结束` : ''}
         </div>

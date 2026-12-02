@@ -1,5 +1,5 @@
 // 排课管理：常量、时间工具、布局与配色
-export const HOUR_PX = 48;              // 每小时高度，半小时刻度 24px
+export const HOUR_PX = 72;              // 每小时高度，半小时刻度 36px；拉大纵向间距给课程信息留空间
 export const SNAP_HOUR = 0.5;           // 30 分钟网格
 export const TIME_W = 62;
 export const LANE_W = 108;

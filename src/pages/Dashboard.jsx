@@ -95,7 +95,7 @@ export default function Dashboard({ user }) {
     { l: '在售课程', n: stats.courses, to: '/courses' },
     { l: '累计预约', n: stats.bookings, to: '/records' },
     { l: '待确认预约', n: stats.pendingBookings, to: '/records' },
-    { l: '已完成课节', n: stats.records, to: '/records' },
+    { l: '已完成课次', n: stats.records, to: '/records' },
     { l: '可约时段', n: stats.availableSlots, to: '/schedule' },
   ];
   const opt = charts ? buildOptions(charts) : null;

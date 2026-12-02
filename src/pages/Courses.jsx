@@ -5,13 +5,12 @@ import {
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
-import { CalendarHeat } from '../components/Heat.jsx';
 
 const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0, teacher_id: undefined, status: 1, sort: 0 };
 const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
 const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'hours', 'description', 'cover_image', 'status', 'sort'];
-// 课节数 / 时长统一校验为非负，避免手动输入负数或小数
+// 课次数 / 时长统一校验为非负，避免手动输入负数或小数
 const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
 const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
 const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
@@ -92,7 +91,7 @@ export default function Courses({ user }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [actingId, setActingId] = useState(null);
-  // 在读学员课节设置
+  // 在读学员课次设置
   const [lessonEdit, setLessonEdit] = useState(null);
   const [lessonForm] = Form.useForm();
   const [lessonSaving, setLessonSaving] = useState(false);
@@ -122,10 +121,10 @@ export default function Courses({ user }) {
 
   const save = async () => {
     const values = await form.validateFields();
-    // 表单校验之外再做一次提交前兜底，防止负数课节数写库
+    // 表单校验之外再做一次提交前兜底，防止负数课次数写库
     const nums = [values.total_lessons, values.hours, values.duration_min, values.sort];
     if (nums.some((n) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
-      message.warning('课节数、时长和排序均不能为负数');
+      message.warning('课次数、时长和排序均不能为负数');
       return;
     }
     setSaving(true);
@@ -179,10 +178,10 @@ export default function Courses({ user }) {
     const v = await lessonForm.validateFields();
     const total = Number(v.total_lessons), used = Number(v.used_lessons);
     if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
-      message.warning('课节数须为非负整数');
+      message.warning('课次数须为非负整数');
       return;
     }
-    if (used > total) { message.warning('已上课节数不能大于总课节数'); return; }
+    if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
     setLessonSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
@@ -196,7 +195,7 @@ export default function Courses({ user }) {
             s.id === lessonEdit.record.id ? { ...s, ...updated } : s),
         },
       }));
-      message.success('课节数已更新');
+      message.success('课次数已更新');
       setLessonEdit(null);
     } catch (e) { message.error(e.message); }
     finally { setLessonSaving(false); }
@@ -216,7 +215,7 @@ export default function Courses({ user }) {
     { title: '分类', dataIndex: 'category', key: 'category' },
     { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
     { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v) => `${v} 分钟` },
-    { title: '默认课节', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
+    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
     { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v) => Number(v || 0) },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s) => <StatusTag s={s} /> },
     ...(isAdmin ? [{
@@ -239,15 +238,15 @@ export default function Courses({ user }) {
     const studentCols = [
       { title: '学员', dataIndex: 'name' },
       { title: '手机号', dataIndex: 'phone', render: (v) => v || '-' },
-      { title: '排课课节', dataIndex: 'bookings', render: (v) => Number(v || 0) },
-      { title: '总课节', dataIndex: 'total_lessons', render: (v) => Number(v || 0) },
-      { title: '已上课节', dataIndex: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-      { title: '剩余课节', dataIndex: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
+      { title: '排课课次', dataIndex: 'bookings', render: (v) => Number(v || 0) },
+      { title: '总课次', dataIndex: 'total_lessons', render: (v) => Number(v || 0) },
+      { title: '已上课次', dataIndex: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
+      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
       {
         title: '操作', key: 'lesson_op',
         render: (_, s) => (
           <Button size="small" type="link" onClick={(e) => { e.stopPropagation(); openLessonEdit(record.id, s); }}>
-            设置课节
+            设置课次
           </Button>
         ),
       },
@@ -263,10 +262,6 @@ export default function Courses({ user }) {
           {d.students?.length
             ? <Table size="small" className="sub-table" rowKey="id" pagination={false} dataSource={d.students} columns={studentCols} />
             : <Typography.Text type="secondary">暂无学员</Typography.Text>}
-        </div>
-        <div className="detail-sec" style={{ gridColumn: '1 / -1' }}>
-          <b>课节分布（日历）</b>
-          <CalendarHeat distribution={d.distribution || []} />
         </div>
       </div>
     );
@@ -322,10 +317,10 @@ export default function Courses({ user }) {
           <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }, nonNegativeNumber('时长')]}>
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="默认总课节数" name="total_lessons" rules={[nonNegativeInt('总课节数')]} extra="学生报名该课程时的默认总课节数；与学期无关，可在学生管理里单独调整">
+          <Form.Item label="默认总课次数" name="total_lessons" rules={[nonNegativeInt('总课次数')]} extra="学生报名该课程时的默认总课次数；与学期无关，可在学生管理里单独调整">
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="课程总时长（小时）" name="hours" rules={[nonNegativeNumber('课程总时长')]} extra="仅供教师统计总体授课时长，不作为学员课节口径">
+          <Form.Item label="课程总时长（小时）" name="hours" rules={[nonNegativeNumber('课程总时长')]} extra="仅供教师统计总体授课时长，不作为学员课次口径">
             <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item label="描述" name="description">
@@ -347,18 +342,18 @@ export default function Courses({ user }) {
 
       <Modal
         open={!!lessonEdit}
-        title={lessonEdit ? `设置课节 · ${lessonEdit.record.name || '学员'}` : '设置课节'}
+        title={lessonEdit ? `设置课次 · ${lessonEdit.record.name || '学员'}` : '设置课次'}
         okText="保存" cancelText="取消" confirmLoading={lessonSaving}
         onOk={saveLesson} onCancel={() => setLessonEdit(null)} forceRender
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          总课节由报名时课程默认课节初始化；已上课节在教师打卡后自动 +1，这里可手动修正。
+          总课次由报名时课程默认课次初始化；已上课次在教师打卡后自动 +1，这里可手动修正。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
-          <Form.Item label="总课节数" name="total_lessons" rules={[{ required: true, message: '请输入总课节数' }, nonNegativeInt('总课节数')]}>
+          <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="已上课节数" name="used_lessons" rules={[{ required: true, message: '请输入已上课节数' }, nonNegativeInt('已上课节数')]}>
+          <Form.Item label="已上课次数" name="used_lessons" rules={[{ required: true, message: '请输入已上课次数' }, nonNegativeInt('已上课次数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
         </Form>

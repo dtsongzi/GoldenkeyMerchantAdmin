@@ -24,7 +24,7 @@ function heatColor(ratio) {
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
 
-// 课节分布日历：自绘月历 + antd 月份选择器 + 左右切换箭头
+// 课次分布日历：自绘月历 + antd 月份选择器 + 左右切换箭头
 export function CalendarHeat({ distribution = [] }) {
   const map = {};
   distribution.forEach((d) => {
@@ -39,7 +39,7 @@ export function CalendarHeat({ distribution = [] }) {
   const [ym, setYm] = useState(latest);
   useEffect(() => { setYm(latest); }, [latest]);
 
-  if (!distribution.length) return <div className="heat-empty">暂无课节分布</div>;
+  if (!distribution.length) return <div className="heat-empty">暂无课次分布</div>;
 
   const shiftMonth = (n) => setYm(dayjs(`${ym}-01`).add(n, 'month').format('YYYY-MM'));
   const [y, m] = ym.split('-').map(Number);
@@ -95,7 +95,7 @@ export function CalendarHeat({ distribution = [] }) {
               key={i}
               className={'cal-cell' + (isToday ? ' today' : '') + (hasData ? ' has' : '')}
               style={{ background: heatColor(ratio), color: dark ? '#fff' : '#5a544a' }}
-              title={hasData ? `${ds}：${c} 课节` : `${ds}：无排课`}
+              title={hasData ? `${ds}：${c} 课次` : `${ds}：无排课`}
             >
               <span className="cal-d">{d}</span>
               {hasData && <span className="cal-n">{c}</span>}
@@ -104,7 +104,7 @@ export function CalendarHeat({ distribution = [] }) {
         })}
       </div>
 
-      {!monthHasData && <div className="cal-note">本月暂无课节记录，可切换其它月份查看</div>}
+      {!monthHasData && <div className="cal-note">本月暂无课次记录，可切换其它月份查看</div>}
     </div>
   );
 }

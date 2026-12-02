@@ -100,10 +100,10 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   };
 
   const TYPE_TEXT = {
-    normal: { title: '打卡', ok: '确认打卡', tip: '确认这节课已完成？已上课节 +1。' },
-    makeup: { title: '补打卡', ok: '确认补打卡', tip: '非当天课程按补打卡记录，已上课节 +1。' },
-    student_cancel: { title: '学员取消', ok: '确认学员取消', tip: '记录为学员原因取消，不扣学员课节。' },
-    teacher_cancel: { title: '教师取消', ok: '确认教师取消', tip: '记录为教师原因取消，不扣学员课节。' },
+    normal: { title: '打卡', ok: '确认打卡', tip: '确认这节课已完成？已上课次 +1。' },
+    makeup: { title: '补打卡', ok: '确认补打卡', tip: '非当天课程按补打卡记录，已上课次 +1。' },
+    student_cancel: { title: '学员取消', ok: '确认学员取消', tip: '记录为学员原因取消，不扣学员课次。' },
+    teacher_cancel: { title: '教师取消', ok: '确认教师取消', tip: '记录为教师原因取消，不扣学员课次。' },
   };
   const doCheckin = (row, type) => {
     const cfg = TYPE_TEXT[type];
@@ -212,7 +212,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：当天/过去显示「打卡 / 补打卡」；另有「学员取消 / 教师取消」，两种取消只记状态，不扣学员课节。
+        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换，未指定学员时打卡按钮置灰；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：当天/过去显示「打卡 / 补打卡」；另有「学员取消 / 教师取消」，两种取消只记状态，不扣学员课次。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>

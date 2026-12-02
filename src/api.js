@@ -146,7 +146,7 @@ export const api = {
   setCurrentSemester: (id) => request(`/admin/semesters/${id}/current`, { method: 'POST' }),
   deleteSemester: (id) => request(`/admin/semesters/${id}`, { method: 'DELETE' }),
 
-  // 学生课程课节台账（对外口径为课节数；小时仅供教师总体时长统计）
+  // 学生课程课次台账（对外口径为课次数；小时仅供教师总体时长统计）
   // 教师请求显式带 teacherId（管理员不必传），后端仍按令牌身份做最终权限校验
   courseHours: (q = {}) => request('/admin/course-hours' + qs(withTeacherScope(q))),
   updateCourseHours: (memberId, courseId, body) =>
