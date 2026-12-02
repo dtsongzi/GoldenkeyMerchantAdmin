@@ -33,6 +33,7 @@ export default function Records({ user }) {
   const set = (k, v) => {
     const next = { ...f, [k]: v };
     setF(next);
+    setSelectedDate(''); // 切换筛选条件时清除日期，与打卡统计一致
     load(next);
   };
 
@@ -98,9 +99,11 @@ export default function Records({ user }) {
         <CalendarHeat distribution={distribution} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
       </Card>
 
-      <Table rowKey="record_key" dataSource={filteredList} columns={columns}
-        pagination={{ pageSize: 12, showSizeChanger: false }}
-        locale={{ emptyText: selectedDate ? `${selectedDate} 暂无记录` : '暂无记录' }} />
+      <Card size="small" title={`记录明细${selectedDate ? ' · ' + selectedDate : ''}`}>
+        <Table rowKey="record_key" dataSource={filteredList} columns={columns}
+          pagination={{ pageSize: 12, showSizeChanger: false }}
+          locale={{ emptyText: selectedDate ? `${selectedDate} 暂无记录` : '暂无记录' }} />
+      </Card>
     </>
   );
 }
