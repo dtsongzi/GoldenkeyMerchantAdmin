@@ -64,7 +64,8 @@ const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
 
 export default function Schedule({ user }) {
   const { message, modal } = AntApp.useApp();
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理，不再误显示管理员界面
+  const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
   const myTeacherId = user?.teacherId || currentUser()?.teacherId;
   // 管理员只能查看教师课表，不能代教师排课；所有编辑入口对管理员关闭
@@ -144,26 +145,36 @@ export default function Schedule({ user }) {
   const sessionRef = useRef(null);
   const lessonsRef = useRef([]);
   lessonsRef.current = lessons;
+  // 并发请求序号：切换学期/日期时旧请求可能更晚返回，只允许最后一次请求写 state，
+  // 否则慢的旧请求会把新学期的课表覆盖掉。
+  const loadSeqRef = useRef(0);
 
   // 与小程序对齐：当前学期的日期连续铺开，表头与主体在同一个滚动容器里左右自由滑动。
   // 不再固定展示一周；切换日期只负责把对应列滚入可视区。
+  // 无学期时才需要按选中日期算一周锚点；有学期时锚点为 null（引用稳定），
+  // 避免每点一次日期都把整学期几百列重算一遍。
+  const fallbackAnchor = useMemo(
+    () => (activeSem ? null : parseLocal(weekStartFor(clampToSem(selectedDate), viewMode))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeSem, selectedDate, viewMode]
+  );
   const days = useMemo(() => {
-    if (!activeSem) {
-      // 尚未创建学期时的兜底：仍给一周可滑动的空白列
-      const anchor = parseLocal(weekStartFor(clampToSem(selectedDate), viewMode));
-      return Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
+    if (fallbackAnchor) {
+      return Array.from({ length: 7 }, (_, i) => addDays(fallbackAnchor, i));
     }
+    if (!activeSem) return [];
     const start = parseLocal(activeSem.start_date);
     const end = parseLocal(activeSem.end_date);
     const count = Math.min(400, Math.max(1, Math.round((end - start) / 86400000) + 1));
     return Array.from({ length: count }, (_, i) => addDays(start, i));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date, selectedDate, viewMode]);
+  }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date, fallbackAnchor]);
   const rangeFrom = fmt(days[0]);
   const rangeTo = fmt(days[days.length - 1]);
 
   // ---------- 数据 ----------
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       // 快照载入后，视图数据以快照为准（快照尚未写库，服务端拉不到）。
@@ -172,13 +183,15 @@ export default function Schedule({ user }) {
       const rows = snap
         ? snap.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
         : await api.lessons({ from: rangeFrom, to: rangeTo, teacherId: isAdmin ? undefined : myTeacherId });
+      if (seq !== loadSeqRef.current) return rows || []; // 已被更新的请求取代，丢弃旧结果
       setLessons(rows || []);
       return rows || [];
     } catch (e) {
+      if (seq !== loadSeqRef.current) return [];
       message.error('课表加载失败：' + e.message);
       setLessons([]);
       return [];
-    } finally { setLoading(false); }
+    } finally { if (seq === loadSeqRef.current) setLoading(false); }
   }, [rangeFrom, rangeTo, message, isAdmin, myTeacherId]);
 
   useEffect(() => { api.teachers().then(setTeachers).catch(() => {}); }, []);

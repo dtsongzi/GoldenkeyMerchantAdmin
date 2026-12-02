@@ -530,7 +530,8 @@ function StatsPanel({ isAdmin, teachers }) {
 
 export default function Checkins({ user }) {
   const { message } = AntApp.useApp();
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理
+  const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
   const [teachers, setTeachers] = useState([]);
   useEffect(() => { api.teachers().then(setTeachers).catch(() => {}); }, []);

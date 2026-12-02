@@ -4,7 +4,8 @@ import { api, currentUser } from '../api.js';
 import { CalendarHeat } from '../components/Heat.jsx';
 
 export default function Records({ user }) {
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理
+  const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
   const [list, setList] = useState([]);
   const [courses, setCourses] = useState([]);

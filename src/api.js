@@ -119,8 +119,6 @@ export const api = {
   // 学生
   listMembers: () => request('/admin/members'),
   teacherStudents: () => request('/teacher/students'),
-  // 可选学员精简列表：教师仅本人学员、管理员全部（小程序切换学员用；网页按角色分别取）
-  teacherMembers: () => request('/app/teacher/members'),
   studentDetail: (id) => request(`/admin/members/${id}/detail`),
   teacherStudentDetail: (id) => request(`/teacher/students/${id}/detail`),
   // 学员账号管理（仅管理员）
@@ -172,13 +170,6 @@ export const api = {
   undoCheckin: (lessonId) => request(`/checkins/${lessonId}`, { method: 'DELETE' }),
   checkinStats: (q = {}) => request('/checkins/stats' + qs(q)),
 
-  // 排课
-  scheduleGrid: (q = {}) => request('/admin/schedule' + qs(q)),
-  updateScheduleBlock: (id, body) => request(`/admin/schedule/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteScheduleBlock: (id, kind) => request(`/admin/schedule/${id}?kind=${kind || 'avail'}`, { method: 'DELETE' }),
-  createScheduleBlock: (body) => request('/admin/schedule', { method: 'POST', body: JSON.stringify(body) }),
-  quickSchedule: (body) => request('/admin/quick-schedule', { method: 'POST', body: JSON.stringify(body) }),
-
   // 排课管理：课程实例（独立于可约时段，支持学生/备注/状态/循环系列）
   // 教师的一切读写都显式带 teacherId，后端按令牌身份放行并限制为本人
   lessons: (query = {}) => request('/admin/lessons' + qs(withTeacherScope(query))),
@@ -190,12 +181,6 @@ export const api = {
   }),
   deleteLesson: (id) => request(`/admin/lessons/${id}` + qs(withTeacherScope()), { method: 'DELETE' }),
   duplicateLesson: (id) => request(`/admin/lessons/${id}/duplicate` + qs(withTeacherScope()), { method: 'POST' }),
-  updateLessonSeries: (seriesId, body) =>
-    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}`, {
-      method: 'PUT', body: JSON.stringify(withTeacherScope(body)),
-    }),
-  deleteLessonSeries: (seriesId) =>
-    request(`/admin/lessons/series/${encodeURIComponent(seriesId)}` + qs(withTeacherScope()), { method: 'DELETE' }),
   restoreLessons: (body) => request('/admin/lessons/restore', {
     method: 'POST', body: JSON.stringify(withTeacherScope(body)),
   }),

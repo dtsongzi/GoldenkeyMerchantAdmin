@@ -84,7 +84,8 @@ function CoverPicker({ value, onChange }) {
 
 export default function Courses({ user }) {
   const { message, modal } = AntApp.useApp();
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理
+  const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
   const [list, setList] = useState([]);
   const [teachers, setTeachers] = useState([]);

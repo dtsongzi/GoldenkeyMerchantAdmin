@@ -83,7 +83,8 @@ function buildOptions(charts) {
 
 export default function Dashboard({ user }) {
   const navigate = useNavigate();
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理
+  const role = user?.role || currentUser()?.role || 'teacher';
   const [stats, setStats] = useState(null);
   const [charts, setCharts] = useState(null);
 

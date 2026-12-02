@@ -32,7 +32,8 @@ const TABS = [
 
 export default function Enrollments({ user }) {
   const { message } = AntApp.useApp();
-  const role = user?.role || currentUser()?.role || 'admin';
+  // fail-closed：取不到角色时按最小权限 teacher 处理
+  const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
 
   const [tab, setTab] = useState('0');
