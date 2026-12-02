@@ -25,7 +25,7 @@ function heatColor(ratio) {
 const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
 
 // 课次分布日历：自绘月历 + antd 月份选择器 + 左右切换箭头
-export function CalendarHeat({ distribution = [] }) {
+export function CalendarHeat({ distribution = [], selectedDate = '', onSelectDate }) {
   const map = {};
   distribution.forEach((d) => {
     const c = Number(d.count) || 0;
@@ -54,6 +54,7 @@ export function CalendarHeat({ distribution = [] }) {
 
   const todayStr = ymd(new Date());
   const monthHasData = dates.some((d) => d.startsWith(ym));
+  const selectable = typeof onSelectDate === 'function';
 
   return (
     <div className="cal-heat">
@@ -90,12 +91,15 @@ export function CalendarHeat({ distribution = [] }) {
           const isToday = ds === todayStr;
           const hasData = c > 0;
           const dark = ratio >= 0.75;
+          const isSelected = ds === selectedDate;
           return (
             <div
               key={i}
-              className={'cal-cell' + (isToday ? ' today' : '') + (hasData ? ' has' : '')}
+              className={'cal-cell' + (isToday ? ' today' : '') + (hasData ? ' has' : '')
+                + (selectable ? ' clickable' : '') + (isSelected ? ' selected' : '')}
               style={{ background: heatColor(ratio), color: dark ? '#fff' : '#5a544a' }}
-              title={hasData ? `${ds}：${c} 课次` : `${ds}：无排课`}
+              title={`${ds}：${hasData ? `${c} 课次` : '无排课'}${selectable ? '（点击筛选当天记录，再次点击取消）' : ''}`}
+              onClick={selectable ? () => onSelectDate(isSelected ? '' : ds) : undefined}
             >
               <span className="cal-d">{d}</span>
               {hasData && <span className="cal-n">{c}</span>}
@@ -104,7 +108,9 @@ export function CalendarHeat({ distribution = [] }) {
         })}
       </div>
 
-      {!monthHasData && <div className="cal-note">本月暂无课次记录，可切换其它月份查看</div>}
+      {!monthHasData
+        ? <div className="cal-note">本月暂无课次记录，可切换其它月份查看</div>
+        : selectable && <div className="cal-note">点击日期筛选下方记录，再次点击同一日期取消筛选</div>}
     </div>
   );
 }

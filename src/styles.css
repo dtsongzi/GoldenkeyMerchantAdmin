@@ -206,6 +206,9 @@ button { font-family: inherit; cursor: pointer; }
 .cal-cell.empty { border: none; background: transparent; }
 .cal-cell.has { font-weight: 600; }
 .cal-cell.today { box-shadow: inset 0 0 0 2px var(--primary); }
+.cal-cell.clickable { cursor: pointer; }
+.cal-cell.clickable:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
+.cal-cell.selected { box-shadow: inset 0 0 0 2px #cf1322; }
 .cal-d { line-height: 1; }
 .cal-n { position: absolute; right: 4px; bottom: 3px; font-size: 10px; line-height: 1; opacity: .8; }
 .cal-note { margin-top: 6px; font-size: 11px; color: var(--muted); }

@@ -283,29 +283,30 @@ function CheckinPanel({ user, isAdmin, teachers }) {
             : ''}
         </Typography.Paragraph>
         <Space direction="vertical" style={{ width: '100%' }} size={8}>
-          {actionPicker.row && actionsOf(actionPicker.row).map((type) => (
-            <Button
-              key={type}
-              block
-              disabled={actionPicker.submitting}
-              onClick={() => runAction(type)}
-              style={{
-                height: 'auto', padding: '12px 16px', textAlign: 'left',
-                borderColor: type === 'teacher_cancel' || type === 'student_cancel' ? '#ffa39e' : '#d9e8a9',
-              }}
-            >
-              <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>
-                {TYPE_TEXT[type].title}
-              </span>
-              <span style={{ display: 'block', color: '#8c8c8c', fontSize: 12, fontWeight: 400, marginTop: 2 }}>
-                {TYPE_TEXT[type].desc}
-              </span>
-            </Button>
-          ))}
+          {actionPicker.row && Object.keys(TYPE_TEXT).map((type) => {
+            const available = actionsOf(actionPicker.row).includes(type);
+            return (
+              <Button
+                key={type}
+                block
+                disabled={!available || actionPicker.submitting}
+                onClick={() => runAction(type)}
+                style={{
+                  height: 'auto', padding: '12px 16px', textAlign: 'left',
+                  opacity: available ? 1 : 0.45,
+                  borderColor: type === 'teacher_cancel' || type === 'student_cancel' ? '#ffa39e' : '#d9e8a9',
+                }}
+              >
+                <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>
+                  {TYPE_TEXT[type].title}
+                </span>
+                <span style={{ display: 'block', color: '#8c8c8c', fontSize: 12, fontWeight: 400, marginTop: 2 }}>
+                  {TYPE_TEXT[type].desc}
+                </span>
+              </Button>
+            );
+          })}
         </Space>
-        <Typography.Paragraph type="secondary" style={{ margin: '14px 0 0', fontSize: 12 }}>
-          选择子动作后将立即记录，不再二次确认；操作完成后可在「撤销」中回退。
-        </Typography.Paragraph>
       </Modal>
     </>
   );
