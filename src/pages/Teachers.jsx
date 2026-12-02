@@ -316,7 +316,7 @@ export default function Teachers() {
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onPressEnter={() => load()}
-              style={{ width: 220 }}
+              style={{ width: 280 }}
             />
             <Button onClick={() => load()}>搜索</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>新增教师</Button>

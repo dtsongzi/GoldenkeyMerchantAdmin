@@ -882,13 +882,13 @@ export default function Schedule({ user }) {
         ]} />
         <div className="sc-filters">
           {isAdmin && (
-            <Select allowClear placeholder="按教师筛选" style={{ width: 130 }} options={teacherOptions}
+            <Select allowClear showSearch optionFilterProp="label" placeholder="按教师筛选" style={{ width: 190 }} options={teacherOptions}
               value={filter.teacherId} onChange={(v) => setFilter({ ...filter, teacherId: v })} />
           )}
           {!isAdmin && <span className="sc-filter-self">本人课表 · {teachers.find((t) => t.id === myTeacherId)?.name || '我'}</span>}
-          <Select allowClear placeholder="按教室筛选" style={{ width: 130 }} options={roomOptions}
+          <Select allowClear showSearch optionFilterProp="label" placeholder="按教室筛选" style={{ width: 180 }} options={roomOptions}
             value={filter.classroomId} onChange={(v) => setFilter({ ...filter, classroomId: v })} />
-          <Select allowClear showSearch optionFilterProp="label" placeholder="按学生筛选" style={{ width: 140 }}
+          <Select allowClear showSearch optionFilterProp="label" placeholder="按学生筛选" style={{ width: 210 }}
             options={memberOptions} value={filter.studentId}
             onChange={(v) => setFilter({ ...filter, studentId: v })} />
         </div>

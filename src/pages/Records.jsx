@@ -83,13 +83,13 @@ export default function Records({ user }) {
 
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
-          <Select style={{ width: 170 }} placeholder="全部课程" allowClear value={f.courseId || undefined}
+          <Select style={{ width: 240 }} showSearch optionFilterProp="label" placeholder="全部课程" allowClear value={f.courseId || undefined}
             onChange={(v) => set('courseId', v || '')} options={courses.map((c) => ({ value: c.id, label: c.title }))} />
           {isAdmin && (
-            <Select style={{ width: 170 }} placeholder="全部教师" allowClear value={f.teacherId || undefined}
+            <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部教师" allowClear value={f.teacherId || undefined}
               onChange={(v) => set('teacherId', v || '')} options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
           )}
-          <Select style={{ width: 170 }} placeholder="全部学生" allowClear value={f.memberId || undefined}
+          <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部学生" allowClear value={f.memberId || undefined}
             onChange={(v) => set('memberId', v || '')} options={students.map((m) => ({ value: m.id, label: m.name }))} />
         </Space>
       </Card>

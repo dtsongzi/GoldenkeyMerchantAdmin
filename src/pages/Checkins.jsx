@@ -227,7 +227,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
         <Space wrap>
           <DatePicker.RangePicker value={range} onChange={setRange} allowClear={false} />
           {isAdmin && (
-            <Select style={{ width: 160 }} placeholder="全部教师" allowClear value={teacherId}
+            <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部教师" allowClear value={teacherId}
               onChange={setTeacherId} options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
           )}
           <Button type="primary" onClick={load}>查询</Button>
@@ -319,24 +319,29 @@ function StatsPanel({ isAdmin, teachers }) {
   const [semesters, setSemesters] = useState([]);
   const [semesterId, setSemesterId] = useState(undefined);
   const [teacherId, setTeacherId] = useState(undefined);
-  const [data, setData] = useState({ scope: 'month', summary: { total: 0, checked: 0, normal: 0, makeup: 0, unchecked: 0, rate: 0 }, days: [], details: [] });
+  const [students, setStudents] = useState([]);
+  const [memberId, setMemberId] = useState(undefined);
+  const [data, setData] = useState({ scope: 'month', summary: {}, days: [], details: [], students: [] });
   const [activeDate, setActiveDate] = useState('');
 
   const load = () => {
     const q = statMode === 'semester' ? { semesterId } : { month: month.format('YYYY-MM') };
     if (statMode === 'semester' && !semesterId) return;
     if (teacherId) q.teacherId = teacherId;
+    if (memberId) q.memberId = memberId;
     if (statMode === 'month' && activeDate) q.date = activeDate;
     api.checkinStats(q).then(setData).catch(() => {});
   };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [month, teacherId, activeDate, statMode, semesterId]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [month, teacherId, memberId, activeDate, statMode, semesterId]);
   useEffect(() => {
     let alive = true;
     api.publicSemesters().then((list) => {
       if (alive) setSemesters((list || []).filter((s) => Number(s.status) !== 0));
     }).catch(() => {});
+    const p = isAdmin ? api.listMembers() : api.teacherStudents();
+    p.then((list) => { if (alive) setStudents(list || []); }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [isAdmin]);
   // 默认落在当前学期：月视图取其开始月，学期视图直接选中它
   useEffect(() => {
     let alive = true;
@@ -378,23 +383,26 @@ function StatsPanel({ isAdmin, teachers }) {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        支持按月份或学期查看课程与打卡汇总，正常打卡与补打卡分开统计；月视图点击某天可查看当天全部课程（含未打卡）。
+        支持按月份或学期查看课程与打卡汇总，可按教师、学员筛选；正常打卡与补打卡分开统计，并按学员汇总。月视图点击某天可查看当天全部课程（含未打卡）。
       </Typography.Paragraph>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
-          <Select style={{ width: 110 }} value={statMode}
+          <Select style={{ width: 140 }} value={statMode}
             onChange={(v) => { setStatMode(v); setActiveDate(''); }}
             options={[{ value: 'month', label: '按月统计' }, { value: 'semester', label: '按学期统计' }]} />
           {statMode === 'month' ? (
             <DatePicker picker="month" value={month} onChange={(v) => { if (v) { setMonth(v); setActiveDate(''); } }} allowClear={false} />
           ) : (
-            <Select style={{ width: 220 }} placeholder="选择学期" value={semesterId} onChange={setSemesterId}
+            <Select style={{ width: 360 }} showSearch optionFilterProp="label" placeholder="选择学期" value={semesterId} onChange={setSemesterId}
               options={semesters.map((s) => ({ value: s.id, label: `${s.name}（${s.start_date} ~ ${s.end_date}）` }))} />
           )}
           {isAdmin && (
-            <Select style={{ width: 160 }} placeholder="全部教师" allowClear value={teacherId}
+            <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部教师" allowClear value={teacherId}
               onChange={setTeacherId} options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
           )}
+          <Select style={{ width: 240 }} showSearch optionFilterProp="label" placeholder="全部学员" allowClear value={memberId}
+            onChange={(v) => { setMemberId(v || undefined); setActiveDate(''); }}
+            options={students.map((m) => ({ value: m.id, label: m.name }))} />
         </Space>
       </Card>
 
@@ -408,6 +416,31 @@ function StatsPanel({ isAdmin, teachers }) {
         <Col span={3}><Card size="small"><Statistic title="未处理" value={data.summary.unchecked} suffix="节" valueStyle={{ color: '#999' }} /></Card></Col>
         <Col span={3}><Card size="small"><Statistic title="打卡率" value={data.summary.rate} suffix="%" /></Card></Col>
       </Row>
+
+      <Card size="small" title="按学员统计" style={{ marginBottom: 14 }}
+        extra={memberId ? <Typography.Link onClick={() => { setMemberId(undefined); setActiveDate(''); }}>清除学员筛选</Typography.Link> : null}>
+        <Table rowKey="memberId" size="small" dataSource={data.students || []} pagination={{ pageSize: 10, showSizeChanger: false }}
+          locale={{ emptyText: '所选区间暂无学员课次' }}
+          columns={[
+            { title: '学员', dataIndex: 'name', key: 'name', width: 140 },
+            { title: '课次', dataIndex: 'total', key: 'total', width: 90 },
+            { title: '已打卡', dataIndex: 'checked', key: 'checked', width: 90 },
+            { title: '打卡', dataIndex: 'normal', key: 'normal', width: 90 },
+            { title: '补打卡', dataIndex: 'makeup', key: 'makeup', width: 100 },
+            { title: '学员取消', dataIndex: 'student_cancel', key: 'student_cancel', width: 110 },
+            { title: '教师取消', dataIndex: 'teacher_cancel', key: 'teacher_cancel', width: 110 },
+            { title: '未处理', dataIndex: 'unchecked', key: 'unchecked', width: 90 },
+            { title: '打卡率', key: 'rate', width: 100, render: (_, r) => `${r.rate || 0}%` },
+            {
+              title: '操作', key: 'action', width: 120,
+              render: (_, r) => (
+                <Typography.Link onClick={() => { setMemberId(r.memberId); setActiveDate(''); }}>
+                  查看课程
+                </Typography.Link>
+              ),
+            },
+          ]} />
+      </Card>
 
       {statMode === 'month' ? (
         <Card size="small" title="月视图" style={{ marginBottom: 14 }}>
@@ -459,7 +492,7 @@ function StatsPanel({ isAdmin, teachers }) {
         </Card>
       )}
 
-      <Card size="small" title={`课程明细（含打卡状态）${activeDate ? ' · ' + activeDate : (data.scope === 'semester' ? ' · 学期' : ' · 本月')}`}>
+      <Card size="small" title={`课程明细（含打卡状态）${activeDate ? ' · ' + activeDate : (data.scope === 'semester' ? ' · 学期' : ' · 本月')}${memberId ? ' · ' + (students.find((m) => m.id === memberId)?.name || '所选学员') : ''}`}>
         <Table rowKey="lessonId" dataSource={data.details || []} columns={columns} size="small"
           pagination={{ pageSize: 12, showSizeChanger: false }} locale={{ emptyText: '所选区间暂无课程' }} />
       </Card>

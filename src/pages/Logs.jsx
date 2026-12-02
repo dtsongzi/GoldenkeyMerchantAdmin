@@ -130,12 +130,12 @@ export default function Logs() {
       <Card size="small" styles={{ body: { padding: 16 } }}>
         <Space wrap style={{ marginBottom: 14 }}>
           <Select
-            allowClear placeholder="全部来源" style={{ width: 130 }} value={source || undefined}
+            allowClear placeholder="全部来源" style={{ width: 170 }} value={source || undefined}
             onChange={(v) => { setSource(v || ''); setPage(1); }}
             options={[{ value: 'miniprogram', label: '小程序' }, { value: 'admin', label: '管理后台' }, { value: 'server', label: '服务端' }]}
           />
           <Select
-            allowClear placeholder="全部级别" style={{ width: 110 }} value={level || undefined}
+            allowClear placeholder="全部级别" style={{ width: 150 }} value={level || undefined}
             onChange={(v) => { setLevel(v || ''); setPage(1); }}
             options={[{ value: 'error', label: '错误' }, { value: 'warn', label: '警告' }, { value: 'info', label: '提示' }]}
           />
@@ -144,7 +144,7 @@ export default function Logs() {
             onChange={(v) => { setRange(v); setPage(1); }}
           />
           <Input.Search
-            allowClear placeholder="搜索错误信息 / 堆栈 / 地址" style={{ width: 260 }}
+            allowClear placeholder="搜索错误信息 / 堆栈 / 地址" style={{ width: 320 }}
             onSearch={(v) => { setKeyword(v || ''); setPage(1); }}
           />
           <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
