@@ -5,8 +5,6 @@ import {
 import dayjs from 'dayjs';
 import { LESSON_STATUS, REPEAT_OPTIONS, repeatLabel, hhmm, parseTime, toTimeStr, snapHour, weekOf } from './utils.js';
 
-const { TextArea } = Input;
-
 function toDayjs(v) {
   const h = Math.floor(v), m = Math.round((v - h) * 60);
   return dayjs().hour(h).minute(m).second(0).millisecond(0);

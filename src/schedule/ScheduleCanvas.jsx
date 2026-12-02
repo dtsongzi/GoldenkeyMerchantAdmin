@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   HOUR_PX, TIME_W, LANE_W, WEEK_COL_W, WEEK_CN,
-  fmt, weekOf, parseTime, timesOf, toTimeStr, hhmm, snapHour, clamp,
+  fmt, weekOf, timesOf, toTimeStr, hhmm, snapHour, clamp,
   colorOf, layoutLane, groupLanes, laneOf, laneKeyOf, lanesOfDay,
   timeOverlap, LESSON_STATUS,
 } from './utils.js';
@@ -266,7 +266,6 @@ export default function ScheduleCanvas({
       lastKey = key;
       const ids = pendingInfoFor(a, b);
       selEl.textContent = `${hhmm(a)} – ${hhmm(b)}${ids.size ? ` · 覆盖 ${ids.size} 节` : ''}`;
-      selEl.classList.remove('warn');
       markPending(ids);
     };
     // 初始预览与「单击空白使用模板时长」保持一致，避免预览与最终草稿时长不符
@@ -375,7 +374,7 @@ export default function ScheduleCanvas({
     e.preventDefault();
     const el = e.target.closest('.sc-block');
     const [origStart, origEnd] = timesOf(lesson);
-    const s = { edge, el, startY: e.clientY, origStart, origEnd, delta: 0 };
+    const s = { edge, el, startY: e.clientY, origStart, origEnd };
     dragRef.current = { type: 'resize' };
     document.body.style.userSelect = 'none';
     el.classList.add('sc-resizing');
@@ -396,7 +395,6 @@ export default function ScheduleCanvas({
         raf = 0;
         const raw = (lastY - s.startY) / HOUR_PX;
         const d = settings.snap === false ? Math.round(raw * 4) / 4 : Math.round(raw * 2) / 2;
-        s.delta = d;
         let st = s.origStart, en = s.origEnd;
         if (s.edge === 'top') st = clamp(s.origStart + d, hourStart, s.origEnd - 0.5);
         else en = clamp(s.origEnd + d, s.origStart + 0.5, hourEnd);
@@ -452,7 +450,7 @@ export default function ScheduleCanvas({
     const s = {
       el, lesson, startX: e.clientX, startY: e.clientY, origStart, origEnd, duration, grabOffset,
       refLane: startLane,
-      origDate: lesson.slot_date, moved: false, delta: 0, target: null, previewEl: null,
+      origDate: lesson.slot_date, moved: false, target: null, previewEl: null,
     };
     dragRef.current = { type: 'move' };
     document.body.style.userSelect = 'none';
@@ -482,13 +480,12 @@ export default function ScheduleCanvas({
         if (!s.moved) { s.moved = true; el.classList.add('sc-dragging'); }
         const laneEl = document.elementFromPoint(lastX, lastY)?.closest?.('.sc-lane') || null;
         if (laneEl) s.refLane = laneEl;
-        // 时间用「指针相对当前泳道的绝对位置」换算（delta 只用来判断是否开始拖），
+        // 时间用「指针相对当前泳道的绝对位置」换算，
         // 拖拽中页面/容器滚动时 rect 会跟着变，坐标始终正确，不会累积漂移。
         const rect = (s.refLane || startLane).getBoundingClientRect();
         const pointerHour = hourStart + (lastY - rect.top) / HOUR_PX - s.grabOffset;
         const st = clamp(snapHour(pointerHour, settings), hourStart, hourEnd - duration);
         const en = st + duration;
-        s.delta = st - s.origStart;
         // 关键：浮起块的纵向位移跟着「吸附并夹紧后的时间」走，而不是原始 dy。
         // 否则向上拖过第一小时（或指针越出窗口）时块会跟着手指飞出课表、被容器裁掉，
         // 松手又按夹紧值画回 07:00——看起来就是「单元格顶部突然跳到课表最上方」。

@@ -4,7 +4,6 @@ export const SNAP_HOUR = 0.5;           // 30 分钟网格
 export const TIME_W = 62;
 export const LANE_W = 108;
 export const WEEK_COL_W = 176;
-export const DAY_COL_W = 620;
 
 // 时间轴固定 7:00–23:00，不再提供每日起止时间设置
 export const DEFAULT_SETTINGS = {
@@ -20,12 +19,6 @@ export const DEFAULT_SETTINGS = {
   showBadges: true,       // 循环系列 / 课程状态标记
 };
 
-export const WEEK_OPTIONS = [
-  { label: '一', value: 1 }, { label: '二', value: 2 }, { label: '三', value: 3 },
-  { label: '四', value: 4 }, { label: '五', value: 5 }, { label: '六', value: 6 },
-  { label: '日', value: 0 },
-];
-export const ALL_WEEK = WEEK_OPTIONS.map((d) => d.value);
 export const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
 export const LESSON_STATUS = [
@@ -82,9 +75,6 @@ export function snapHour(v, settings) {
   const raw = settings?.snap === false ? Math.round(v * 4) / 4 : Math.round(v / SNAP_HOUR) * SNAP_HOUR;
   return clamp(raw, settings?.startHour ?? 7, settings?.endHour ?? 21);
 }
-export function disabledHoursBefore(h) { return Array.from({ length: h }, (_, i) => i); }
-export function disabledHoursAfter(h) { return Array.from({ length: 24 - h }, (_, i) => h + i); }
-
 // 时段是否重叠（用于「最新改动覆盖同教师旧课」）
 export function timeOverlap(a, b) {
   const [as, ae] = timesOf(a), [bs, be] = timesOf(b);

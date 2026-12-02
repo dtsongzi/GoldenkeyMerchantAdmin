@@ -32,7 +32,7 @@ function EChart({ option, height = 240 }) {
 const C = { gold: '#c9a24b', green: '#3a9d6b', orange: '#d98a3a', red: '#c0504d', axis: '#8a8276', text: '#5a544a' };
 const EMPTY_TEACHER_STATS = {
   members: 0, courses: 0, bookings: 0, pendingBookings: 0,
-  records: 0, availableSlots: 0, today: 0, pendingEnroll: 0,
+  records: 0, availableSlots: 0, today: 0,
 };
 
 function buildOptions(charts) {

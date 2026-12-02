@@ -1,9 +1,7 @@
 /* ================= 排课管理（独立命名空间 sc-，不影响其它页面） ================= */
 .sc-page {
-  --sc-bg: #f7f6f2;
   --sc-card: #fff;
   --sc-border: #eae6dc;
-  --sc-line: #f0ece3;
   --sc-text: #3b3730;
   --sc-muted: #8c8578;
   --sc-accent: #7f938a;
@@ -304,8 +302,6 @@
 
 /* ---------- 弹窗表单 ---------- */
 .sc-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.sc-scope { background: #f5f7f4; border: 1px solid #e0e8e1; border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; }
-.sc-scope-label { display: block; font-size: 12px; color: var(--sc-muted); margin-bottom: 6px; }
 .sc-form-grid, .sc-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .sc-form-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .sc-form-item > label { font-size: 12px; color: #6f685c; }
@@ -315,8 +311,6 @@
 .sc-form-summary { margin-top: 12px; background: #f7f6f2; border-radius: 6px; padding: 7px 10px; font-size: 12px; color: var(--sc-accent-dark); }
 .sc-form-error { margin-top: 10px; color: #b06058; font-size: 12px; }
 .sc-form-tip { margin: 10px 0 0 !important; font-size: 11px !important; }
-.sc-confirm-list p { margin: 0 0 8px; }
-.sc-confirm-list > div { font-size: 12px; line-height: 1.8; color: #6b6256; }
 .sc-settings .sc-hint { line-height: 1.6; }
 /* 设置弹窗：分组标题 + 开关行（标签左、开关右，不拉满宽度） */
 .sc-settings-group {
@@ -348,5 +342,5 @@
   .sc-scroll { max-height: none; overflow: visible; border: 1px solid #ccc; box-shadow: none; }
   .sc-inner { zoom: .8; }
   .sc-block { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .sc-handle, .sc-block-del, .sc-pending-tag, .sc-draft-outline, .sc-draft-preview, .sc-sel, .sc-drop-preview { display: none !important; }
+  .sc-handle, .sc-block-del, .sc-draft-outline, .sc-draft-preview, .sc-sel, .sc-drop-preview { display: none !important; }
 }
