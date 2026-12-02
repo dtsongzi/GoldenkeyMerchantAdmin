@@ -5,11 +5,12 @@ import {
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
+import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.jsx';
 
-const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, teacher_id: undefined, status: 1, sort: 0 };
-const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0 };
+const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, teacher_id: undefined, status: 1, sort: 0 };
+const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'description', 'cover_image', 'status', 'sort'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'description', 'cover_image', 'photos', 'status', 'sort'];
 // 课次数 / 时长统一校验为非负，避免手动输入负数或小数
 const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
 const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
@@ -23,30 +24,6 @@ function StatusTag({ s }) {
   if (s === 0) return <Tag>下架</Tag>;
   if (s === 2) return <Tag color="gold">待审核</Tag>;
   return <Tag>{s}</Tag>;
-}
-
-function compressToDataUrl(file, maxSide = 900, quality = 0.8) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('读取图片失败'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('图片解析失败'));
-      img.onload = () => {
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 function CoverPicker({ value, onChange }) {
@@ -142,7 +119,8 @@ export default function Courses({ user }) {
             total_lessons: Number(values.total_lessons || 0), hours,
             status: Number(values.status), sort: Number(values.sort || 0) }
         : { title: values.title, category: values.category, description: values.description,
-            cover_image: values.cover_image, duration_min: Number(values.duration_min),
+            cover_image: values.cover_image, photos: values.photos || '[]',
+            duration_min: Number(values.duration_min),
             total_lessons: Number(values.total_lessons || 0), hours };
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
@@ -220,6 +198,9 @@ export default function Courses({ user }) {
             ? <AntImage src={c.cover_image} width={48} height={36} style={{ objectFit: 'cover', borderRadius: 4 }} />
             : <div style={{ width: 48, height: 36, borderRadius: 4, background: '#f0f0f0' }} />}
           <span>{c.title}</span>
+          {parsePhotos(c.photos).length > 0 && (
+            <Tag color="blue">{parsePhotos(c.photos).length} 张照片</Tag>
+          )}
         </Space>
       ),
     },
@@ -270,6 +251,16 @@ export default function Courses({ user }) {
           <b>课程简介</b>
           <Typography.Paragraph type="secondary" style={{ margin: 0 }}>{d.course?.description || '（暂无简介）'}</Typography.Paragraph>
         </div>
+        {parsePhotos(d.course?.photos).length > 0 && (
+          <div className="detail-sec">
+            <b>课程照片（{parsePhotos(d.course?.photos).length}）</b>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              {parsePhotos(d.course?.photos).map((src, i) => (
+                <AntImage key={i} src={src} width={96} height={72} style={{ objectFit: 'cover', borderRadius: 6 }} />
+              ))}
+            </div>
+          </div>
+        )}
         <div className="detail-sec">
           <b>在读学员（{d.students?.length || 0}）</b>
           {d.students?.length
@@ -315,6 +306,9 @@ export default function Courses({ user }) {
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item label="课程封面" name="cover_image">
             <CoverPicker />
+          </Form.Item>
+          <Form.Item label="课程照片" name="photos">
+            <PhotoPicker hint="可添加多张，不限制数量；会展示在小程序课程详情页。" />
           </Form.Item>
           <Form.Item label="课程名称" name="title" rules={[{ required: true, message: '请输入课程名称' }]}>
             <Input />

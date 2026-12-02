@@ -39,7 +39,7 @@ export function parsePhotos(v) {
 }
 
 /** 教师照片选择器：本地压缩后以 base64 data URL 存入表单（值 = JSON 数组字符串） */
-export function PhotoPicker({ value, onChange }) {
+export function PhotoPicker({ value, onChange, hint = '最多建议 3 张，会展示在学员端教师介绍页。' }) {
   const { message } = AntApp.useApp();
   const [busy, setBusy] = useState(false);
   const list = parsePhotos(value);
@@ -79,7 +79,7 @@ export function PhotoPicker({ value, onChange }) {
         </Upload>
       </div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        最多建议 3 张，会展示在学员端教师介绍页。
+        {hint}
       </Typography.Text>
     </div>
   );
