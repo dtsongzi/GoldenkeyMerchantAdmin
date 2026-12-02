@@ -34,6 +34,8 @@ function initialForm(lesson, initial, meta) {
     };
   }
   const s = initial?.start ?? 9;
+  // 新建时默认时长取课程模板预设（课程的单次时长）；拖拽出的区域优先
+  const defaultDurH = Math.max(0.25, Math.min(4, Number(meta.defaultDurationMin) / 60 || 1));
   return {
     course_id: meta.defaultCourseId,
     title: meta.defaultCourseTitle || '',
@@ -42,7 +44,8 @@ function initialForm(lesson, initial, meta) {
     studentIds: [],
     slot_date: initial?.date,
     start: s,
-    end: Math.min(meta.settings?.endHour ?? 21, s + (initial?.end && initial.end > s ? initial.end - s : 1)),
+    end: Math.min(meta.settings?.endHour ?? 21,
+      s + (initial?.end && initial.end > s ? initial.end - s : defaultDurH)),
     remark: meta.defaultRemark || '',
       lesson_status: 'normal',
       semester_id: meta.defaultSemesterId ?? initial?.semesterId ?? undefined,

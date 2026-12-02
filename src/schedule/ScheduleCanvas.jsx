@@ -61,10 +61,12 @@ export default function ScheduleCanvas({
   teachers, classrooms, onBlank, onEdit, onMove, onResize,
   onContext, onSelectDate, scrollRef, onDelete,
   onPreview, onPreviewResize, onPreviewCancel,
-  pendingNew, replacedIds, draftDefaults,
+  pendingNew, replacedIds, draftDefaults, defaultDurationMin,
 }) {
   const hourStart = settings.startHour ?? 7;
   const hourEnd = settings.endHour ?? 21;
+  // 单击空白新建时的时长来自课程模板预设（默认取课程的单次时长）
+  const defaultDurH = Math.max(0.25, Math.min(4, Number(defaultDurationMin) / 60 || 1));
   const gridH = (hourEnd - hourStart) * HOUR_PX;
   const [hover, setHover] = useState(null);
   const hoverRef = useRef(null);
@@ -236,8 +238,8 @@ export default function ScheduleCanvas({
       selEl.classList.remove('warn');
       markPending(ids);
     };
-    // 初始预览与「单击空白默认 1 小时」保持一致，避免预览与最终草稿时长不符
-    show(anchor, Math.min(hourEnd, anchor + 1));
+    // 初始预览与「单击空白使用模板时长」保持一致，避免预览与最终草稿时长不符
+    show(anchor, Math.min(hourEnd, anchor + defaultDurH));
 
     const move = (ev) => {
       const s = selRef.current;
@@ -270,7 +272,7 @@ export default function ScheduleCanvas({
       };
       if (!s.moved) {
         const st = s.anchor;
-        onPreview?.({ date: s.date, start: st, end: Math.min(hourEnd, st + 1), ...v });
+        onPreview?.({ date: s.date, start: st, end: Math.min(hourEnd, st + defaultDurH), ...v });
       } else {
         const a = Math.min(s.anchor, s.cur), b = Math.max(s.anchor, s.cur, a + 0.5);
         onPreview?.({ date: s.date, start: a, end: Math.min(hourEnd, b), ...v });

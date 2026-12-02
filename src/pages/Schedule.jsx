@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, Select, Space, Tag, Typography, Modal, Input,
+  Button, Select, Space, Tag, Typography, Modal, Input, InputNumber,
   DatePicker, Segmented, Switch, App as AntApp, Tooltip,
 } from 'antd';
 import {
@@ -96,7 +96,7 @@ export default function Schedule({ user }) {
   // 编辑态的课程模板预设：点击课表新建时预填，重复规则用于自动向后排课
   const [template, setTemplate] = useState({
     teacherId: undefined, courseId: undefined, classroomId: undefined,
-    repeat: 'none', remark: '',
+    durationMin: 0, repeat: 'none', remark: '',
   });
   const clampToSem = (s) => {
     if (!activeSem || !s) return s;
@@ -209,14 +209,19 @@ export default function Schedule({ user }) {
   }, [isAdmin]);
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [rangeFrom, rangeTo]);
 
-  // 模板默认值：教师账号固定本人，管理员取第一位；课程/教室取第一项
+  // 模板默认值：教师账号固定本人，管理员取第一位；课程/教室取第一项；课程时长取所选课程的「单次时长」
   useEffect(() => {
-    setTemplate((t) => ({
-      ...t,
-      teacherId: t.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
-      courseId: t.courseId || courses[0]?.id || undefined,
-      classroomId: t.classroomId || classrooms[0]?.id || undefined,
-    }));
+    setTemplate((t) => {
+      const courseId = t.courseId || courses[0]?.id || undefined;
+      const course = courses.find((c) => c.id === courseId);
+      return {
+        ...t,
+        teacherId: t.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
+        courseId,
+        durationMin: Number(t.durationMin) || Number(course?.duration_min) || 60,
+        classroomId: t.classroomId || classrooms[0]?.id || undefined,
+      };
+    });
   }, [teachers, courses, classrooms, isAdmin, myTeacherId]);
 
   // 切换学期：日期锚点收敛到新学期；若正在编辑则先退出（避免跨学期遗留快照）
@@ -466,7 +471,14 @@ export default function Schedule({ user }) {
         // 确认载入即清空此前所有改动计数，当前课表完全以快照为准。
         setChanges(0);
         setLessons(snapshot.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo));
-        if (item.template) setTemplate((t) => ({ ...t, ...item.template }));
+        if (item.template) setTemplate((t) => {
+          const next = { ...t, ...item.template };
+          if (!Number(next.durationMin)) {
+            const c = courses.find((x) => x.id === next.courseId);
+            next.durationMin = Number(c?.duration_min) || 60;
+          }
+          return next;
+        });
         setPendingNew(null);
         setEditor(null);
         setEditing(true);
@@ -615,6 +627,7 @@ export default function Schedule({ user }) {
       : (template.classroomId || classrooms[0]?.id),
     defaultCourseId: template.courseId,
     defaultCourseTitle: courses.find((c) => c.id === template.courseId)?.title || '',
+    defaultDurationMin: Number(template.durationMin) || 60,
     defaultRemark: template.remark,
     // 重复选项只在新建课程弹窗内出现，模板预设不再带入
     defaultRepeat: 'none',
@@ -824,7 +837,7 @@ export default function Schedule({ user }) {
       {/* 课程模板预设：仅编辑态展示 */}
       {editing && (
         <div className="sc-quick sc-template sc-noprint">
-          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；重复规则请在新建课程弹窗内选择</span></div>
+          <div className="sc-quick-title"><b>课程模板预设</b><span>新建课程时自动带入；课程时长默认取所选课程的单次时长，可手动调整；重复规则请在新建课程弹窗内选择</span></div>
           <div className="sc-quick-fields">
             <div className="sc-qf"><label>上课教师 {!isAdmin && '（本人）'}</label>
               {isAdmin ? (
@@ -836,7 +849,15 @@ export default function Schedule({ user }) {
             </div>
             <div className="sc-qf"><label>课程</label>
               <Select placeholder="选择课程" options={courseOptions} value={template.courseId}
-                onChange={(v) => setTemplate({ ...template, courseId: v })} />
+                onChange={(v) => setTemplate((t) => ({
+                  ...t, courseId: v,
+                  durationMin: Number(courses.find((c) => c.id === v)?.duration_min) || t.durationMin || 60,
+                }))} />
+            </div>
+            <div className="sc-qf"><label>课程时长（分钟）</label>
+              <InputNumber min={15} max={240} step={5} precision={0} style={{ width: '100%' }}
+                value={Number(template.durationMin) || 60}
+                onChange={(v) => setTemplate((t) => ({ ...t, durationMin: Number(v) || 60 }))} />
             </div>
             <div className="sc-qf"><label>教室</label>
               <Select placeholder="选择教室" options={roomOptions} value={template.classroomId}
@@ -945,7 +966,7 @@ export default function Schedule({ user }) {
         editable={editing && canEdit} selectedDate={selectedDate}
         teachers={teachers} classrooms={classrooms} scrollRef={scrollRef}
         pendingNew={editor?.lesson ? null : pendingNew} replacedIds={replacedIds}
-        draftDefaults={draftDefaults}
+        draftDefaults={draftDefaults} defaultDurationMin={Number(template.durationMin) || 60}
         onBlank={openNew} onEdit={openEdit} onMove={handleMove} onResize={handleResize}
         onPreview={previewNew} onPreviewResize={resizePreview} onPreviewCancel={cancelPreview}
         onDelete={handleDelete} onContext={(lesson, x, y) => setCtx({ lesson, x, y })}
