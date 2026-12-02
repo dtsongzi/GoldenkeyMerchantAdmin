@@ -6,13 +6,16 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
 
-const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0, teacher_id: undefined, status: 1, sort: 0 };
-const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, hours: 0 };
+const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0, teacher_id: undefined, status: 1, sort: 0 };
+const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', duration_min: 60, total_lessons: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'hours', 'description', 'cover_image', 'status', 'sort'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'description', 'cover_image', 'status', 'sort'];
 // 课次数 / 时长统一校验为非负，避免手动输入负数或小数
 const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
 const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
+// 课程总时长 = 单次时长 × 默认总课次数 ÷ 60（小时），与后端计算口径一致
+const calcCourseHours = (durationMin, lessons) =>
+  Math.round((Number(durationMin) > 0 ? Number(durationMin) : 60) * (Number(lessons) || 0) / 60 * 100) / 100;
 const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
 
 function StatusTag({ s }) {
@@ -89,6 +92,9 @@ export default function Courses({ user }) {
   const [detail, setDetail] = useState({});
   const [editing, setEditing] = useState(null);
   const [form] = Form.useForm();
+  const watchedDuration = Form.useWatch('duration_min', form);
+  const watchedLessons = Form.useWatch('total_lessons', form);
+  const totalHours = calcCourseHours(watchedDuration, watchedLessons);
   const [saving, setSaving] = useState(false);
   const [actingId, setActingId] = useState(null);
   // 在读学员课次设置
@@ -122,20 +128,21 @@ export default function Courses({ user }) {
   const save = async () => {
     const values = await form.validateFields();
     // 表单校验之外再做一次提交前兜底，防止负数课次数写库
-    const nums = [values.total_lessons, values.hours, values.duration_min, values.sort];
+    const nums = [values.total_lessons, values.duration_min, values.sort];
     if (nums.some((n) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
       message.warning('课次数、时长和排序均不能为负数');
       return;
     }
+    const hours = calcCourseHours(values.duration_min, values.total_lessons);
     setSaving(true);
     try {
       const body = isAdmin
         ? { ...values, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0), hours: Number(values.hours || 0),
+            total_lessons: Number(values.total_lessons || 0), hours,
             status: Number(values.status), sort: Number(values.sort || 0) }
         : { title: values.title, category: values.category, description: values.description,
             cover_image: values.cover_image, duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0), hours: Number(values.hours || 0) };
+            total_lessons: Number(values.total_lessons || 0), hours };
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
         else await api.createCourse(body);
@@ -320,8 +327,8 @@ export default function Courses({ user }) {
           <Form.Item label="默认总课次数" name="total_lessons" rules={[nonNegativeInt('总课次数')]} extra="学生报名该课程时的默认总课次数；与学期无关，可在学生管理里单独调整">
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="课程总时长（小时）" name="hours" rules={[nonNegativeNumber('课程总时长')]} extra="仅供教师统计总体授课时长，不作为学员课次口径">
-            <InputNumber min={0} step={0.5} precision={2} style={{ width: '100%' }} />
+          <Form.Item label="课程总时长（小时）" extra="由单次时长 × 默认总课次数自动计算，仅供教师统计总体授课时长，不作为学员课次口径">
+            <InputNumber value={totalHours} readOnly disabled precision={2} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item label="描述" name="description">
             <Input.TextArea rows={3} />
