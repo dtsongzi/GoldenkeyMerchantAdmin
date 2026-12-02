@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  HOUR_PX, TIME_W, LANE_W, WEEK_COL_W, DAY_COL_W, WEEK_CN,
+  HOUR_PX, TIME_W, LANE_W, WEEK_COL_W, WEEK_CN,
   fmt, weekOf, parseTime, timesOf, toTimeStr, hhmm, snapHour, clamp,
   colorOf, layoutLane, groupLanes, laneOf, laneKeyOf, lanesOfDay,
   timeOverlap, LESSON_STATUS,
@@ -74,6 +74,7 @@ export default function ScheduleCanvas({
   const selRef = useRef(null);
   const suppressClick = useRef(false);
   const autoScrollRef = useRef(false);
+  const panRef = useRef(null);   // 横向拖拽平移：与纵向框选/课块拖动按位移方向互斥
 
   const lessonsById = useMemo(() => new Map(lessons.map((l) => [l.id, l])), [lessons]);
   // 教师 / 教室视图：全天统一的资源泳道（每位教师/教室一条，横向并排）
@@ -94,6 +95,36 @@ export default function ScheduleCanvas({
     const ro = new ResizeObserver(update);
     ro.observe(sc);
     return () => ro.disconnect();
+  }, [scrollRef]);
+
+  // 横向手势：按住画布左右拖动即平移 scrollLeft；与小程序一致，横滑优先于纵向操作。
+  useEffect(() => {
+    const move = (ev) => {
+      const sc = scrollRef?.current;
+      const p = panRef.current;
+      if (!sc || !p || p.done) return;
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+      if (!p.panning) {
+        if (Math.abs(dx) <= 12 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
+        p.panning = true;
+        suppressClick.current = true;
+      }
+      sc.scrollLeft = p.scrollLeft - dx;
+    };
+    const up = () => {
+      const p = panRef.current;
+      if (!p) return;
+      p.done = true;
+      if (p.panning) setTimeout(() => { suppressClick.current = false; }, 0);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
   }, [scrollRef]);
 
   // 按天组织：每天的泳道（周/日视图按教师拆分，每位教师一条独立时间线）+ 泳道内课块索引
@@ -132,11 +163,12 @@ export default function ScheduleCanvas({
     () => Math.max(1, ...days.map((d) => dayData.get(fmt(d))?.lanes.length || 1)),
     [days, dayData]
   );
-  const baseColW = Math.max(viewMode === 'day' ? DAY_COL_W : WEEK_COL_W, maxLanes * LANE_W);
-  // 左右各一条时间刻度列（右侧可在设置里关掉）；日期列均分剩余宽度，内容不足时撑满
+  // 连续日期列使用固定宽度，左右滑动量与手指/滚轮位移一一对应，不再按可视列数拉伸
+  const baseColW = Math.max(WEEK_COL_W, maxLanes * LANE_W);
+  // 左右各一条时间刻度列（右侧可在设置里关掉）；只有日期不足一屏时才均分撑满
   const showRightRuler = settings.showRuler !== false;
   const timeColsW = TIME_W * (showRightRuler ? 2 : 1);
-  const fitColW = viewportW > timeColsW
+  const fitColW = viewportW > timeColsW && days.length <= 7
     ? Math.floor((viewportW - timeColsW) / Math.max(1, days.length)) : 0;
   const colW = Math.max(baseColW, fitColW);
   const innerW = Math.max(viewportW, timeColsW + days.length * colW);
@@ -244,6 +276,17 @@ export default function ScheduleCanvas({
     const move = (ev) => {
       const s = selRef.current;
       if (!s) return;
+      // 横滑交给画布平移：取消已开始的框选预览，松手也不创建课程
+      if (panRef.current?.panning) {
+        s.panCancelled = true;
+        if (s.moved) {
+          s.moved = false;
+          const box = s.laneEl.querySelector('.sc-sel');
+          if (box) box.style.display = 'none';
+          markPending(new Set());
+        }
+        return;
+      }
       const dx = Math.abs(ev.clientX - s.startX), dy = Math.abs(ev.clientY - s.startY);
       if (!s.moved && dx < 4 && dy < 4) return;
       s.moved = true;
@@ -265,7 +308,7 @@ export default function ScheduleCanvas({
       if (s) s.laneEl.querySelector('.sc-sel').style.display = 'none';
       // 拖拽期的 DOM 标记先清空，随后由主页面的 replacedIds 通过 React 接管隐藏
       markPending(new Set());
-      if (!s || !commit) return;
+      if (!s || !commit || s.panCancelled || panRef.current?.panning) return;
       const v = {
         laneValue: s.lane.value,
         teacherId: resources.teacherId, classroomId: resources.classroomId,
@@ -427,6 +470,14 @@ export default function ScheduleCanvas({
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
+        // 横滑优先：放弃课块拖动，交给画布平移，避免误移动课程
+        if (panRef.current?.panning) {
+          hidePreview();
+          el.style.transform = '';
+          el.classList.remove('sc-dragging');
+          s.panCancelled = true;
+          return;
+        }
         const dx = lastX - s.startX, dy = lastY - s.startY;
         if (!s.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
         if (!s.moved) { s.moved = true; el.classList.add('sc-dragging'); }
@@ -481,7 +532,7 @@ export default function ScheduleCanvas({
       el.classList.remove('sc-dragging');
       el.style.transform = '';
       try { el.releasePointerCapture?.(e.pointerId); } catch { /* 未捕获时忽略 */ }
-      if (!commit || !s.moved) return;
+      if (!commit || !s.moved || s.panCancelled || panRef.current?.panning) return;
       suppressClick.current = true;
       setTimeout(() => { suppressClick.current = false; }, 0);
       const t = s.target;
@@ -526,7 +577,7 @@ export default function ScheduleCanvas({
 
   const onScroll = (e) => {
     const el = e.currentTarget;
-    // 只做程序化定位时抑制选中日期自动滚动，不再横向「加载更多」：视图固定最多一周
+    // 整学期已一次性铺开，滚动时无需再加载更多日期
     if (el.scrollWidth <= el.clientWidth + 8) return;
   };
 
@@ -534,6 +585,12 @@ export default function ScheduleCanvas({
 
   return (
     <div className={`sc-scroll${editable ? '' : ' readonly'}`} ref={scrollRef}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || e.target.closest?.('button, input, select, textarea, .sc-ctx-menu')) return;
+        const sc = scrollRef?.current;
+        if (!sc) return;
+        panRef.current = { x: e.clientX, y: e.clientY, scrollLeft: sc.scrollLeft, panning: false, done: false };
+      }}
       onScroll={onScroll} onMouseOver={onMouseOver} onMouseOut={onMouseOut}>
       <div className="sc-inner" style={{ width: innerW }}>
         {/* 表头 */}
@@ -544,7 +601,8 @@ export default function ScheduleCanvas({
             const dayLanes = lanesOf(key);
             return (
               <div key={key} className={`sc-day-head${key === selectedDate ? ' sel' : ''}${di === days.length - 1 ? ' last' : ''}`}
-                data-date={key} style={{ width: colW, flexGrow: 1 }} onClick={() => onSelectDate(key)}>
+                data-date={key} style={{ width: colW, flexGrow: 1 }}
+                onClick={() => { if (!suppressClick.current) onSelectDate(key); }}>
                 <div className="sc-day-title">
                   <b>{d.getMonth() + 1}/{d.getDate()}</b>
                   <span>周{WEEK_CN[d.getDay()]}</span>

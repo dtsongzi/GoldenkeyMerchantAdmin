@@ -74,7 +74,6 @@ export default function Schedule({ user }) {
   const [settings, setSettings] = useState(loadSettings);
   const [viewMode, setViewMode] = useState('week');
   const [editing, setEditing] = useState(false);
-  const [windowStart, setWindowStart] = useState(fmt(mondayOf(today)));
   const [selectedDate, setSelectedDate] = useState(fmt(today));
 
   const [teachers, setTeachers] = useState([]);
@@ -143,28 +142,20 @@ export default function Schedule({ user }) {
   const lessonsRef = useRef([]);
   lessonsRef.current = lessons;
 
-  const daysCount = viewMode === 'day' ? 1 : 7;   // 视图固定最多一周，不再横向扩展
-  const rawDays = useMemo(
-    () => Array.from({ length: daysCount }, (_, i) => addDays(parseLocal(windowStart), i)),
-    [windowStart, daysCount]
-  );
-  // 展示范围严格收敛在选中学期内：跨学期边界的日期列直接不渲染
+  // 与小程序对齐：当前学期的日期连续铺开，表头与主体在同一个滚动容器里左右自由滑动。
+  // 不再固定展示一周；切换日期只负责把对应列滚入可视区。
   const days = useMemo(() => {
-    if (!activeSem) return rawDays;
-    const inSem = rawDays.filter((d) => {
-      const s = fmt(d);
-      return s >= activeSem.start_date && s <= activeSem.end_date;
-    });
-    if (inSem.length) return inSem;
-    // 防御：windowStart 仍落在学期外时，用同一套定位规则重新铺一周，避免退化成单日
-    const anchor = parseLocal(weekStartFor(clampToSem(selectedDate), viewMode));
-    return Array.from({ length: daysCount }, (_, i) => addDays(anchor, i))
-      .filter((d) => {
-        const s = fmt(d);
-        return s >= activeSem.start_date && s <= activeSem.end_date;
-      });
+    if (!activeSem) {
+      // 尚未创建学期时的兜底：仍给一周可滑动的空白列
+      const anchor = parseLocal(weekStartFor(clampToSem(selectedDate), viewMode));
+      return Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
+    }
+    const start = parseLocal(activeSem.start_date);
+    const end = parseLocal(activeSem.end_date);
+    const count = Math.min(400, Math.max(1, Math.round((end - start) / 86400000) + 1));
+    return Array.from({ length: count }, (_, i) => addDays(start, i));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawDays, activeSem, selectedDate, viewMode, daysCount]);
+  }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date, selectedDate, viewMode]);
   const rangeFrom = fmt(days[0]);
   const rangeTo = fmt(days[days.length - 1]);
 
@@ -237,7 +228,6 @@ export default function Schedule({ user }) {
       message.info('已切换学期，编辑模式已退出');
     }
     setSelectedDate((prev) => clampToSem(prev));
-    setWindowStart((prev) => weekStartFor(clampToSem(prev), viewMode));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date]);
 
@@ -766,22 +756,14 @@ export default function Schedule({ user }) {
 
   // ---------- 导航 / 视图 / 导出 / 打印 ----------
   const shift = (n) => {
-    const from = clampToSem(windowStart);
-    const d = addDays(parseLocal(from), n);
-    const date = clampToSem(fmt(d));
-    setSelectedDate(date);
-    setWindowStart(weekStartFor(date, viewMode));
+    // 连续课表按「选中日期」前后移动；窗口起点只保留给无学期兜底使用
+    const d = addDays(parseLocal(clampToSem(selectedDate)), n);
+    setSelectedDate(clampToSem(fmt(d)));
   };
-  const changeView = (v) => {
-    setViewMode(v);
-    // 始终以当前选中日期为锚点定位，学期边界处保证仍是完整一周
-    setWindowStart(weekStartFor(clampToSem(selectedDate), v));
-  };
+  const changeView = (v) => setViewMode(v);
   const jumpTo = (d) => {
     if (!d) return;
-    const date = clampToSem(d.format('YYYY-MM-DD'));
-    setSelectedDate(date);
-    setWindowStart(weekStartFor(date, viewMode));
+    setSelectedDate(clampToSem(d.format('YYYY-MM-DD')));
   };
   const exportExcel = async () => {
     try {

@@ -100,6 +100,7 @@
 .sc-scroll {
   overflow: auto; border: 1px solid var(--sc-border); border-radius: 12px;
   background: var(--sc-card); max-height: 72vh; position: relative;
+  touch-action: pan-y; /* 横向手势交给画布手动平移，纵向仍保留浏览器滚动 */
   box-shadow: 0 2px 12px rgba(70, 62, 45, .04);
 }
 .sc-inner { position: relative; display: flex; flex-direction: column; min-width: 100%; }
