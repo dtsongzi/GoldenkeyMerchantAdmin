@@ -90,6 +90,8 @@ export const api = {
   // 概览
   stats: () => request('/admin/stats'),
   charts: () => request('/admin/charts'),
+  teacherStats: () => request('/teacher/stats'),
+  teacherCharts: () => request('/teacher/charts'),
 
   teachers: () => request('/teachers'),
 

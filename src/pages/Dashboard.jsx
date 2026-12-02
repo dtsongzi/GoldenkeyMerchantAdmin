@@ -30,6 +30,10 @@ function EChart({ option, height = 240 }) {
 }
 
 const C = { gold: '#c9a24b', green: '#3a9d6b', orange: '#d98a3a', red: '#c0504d', axis: '#8a8276', text: '#5a544a' };
+const EMPTY_TEACHER_STATS = {
+  members: 0, courses: 0, bookings: 0, pendingBookings: 0,
+  records: 0, availableSlots: 0, today: 0, pendingEnroll: 0,
+};
 
 function buildOptions(charts) {
   const dates = (arr) => (arr || []).map((d) => d.date.slice(5));
@@ -53,6 +57,12 @@ function buildOptions(charts) {
     color: [C.orange, C.green, C.red, C.gold],
     series: [{ type: 'pie', radius: ['42%', '66%'], center: ['50%', '44%'], avoidLabelOverlap: true, label: { fontSize: 11, color: C.text }, data: (charts.statusBreakdown || []).map((d) => ({ name: d.name, value: d.value })) }],
   };
+  const checkinOption = {
+    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+    legend: { bottom: 0, textStyle: { fontSize: 11, color: C.text } },
+    color: [C.green, C.gold, C.red, C.orange],
+    series: [{ type: 'pie', radius: ['42%', '66%'], center: ['50%', '44%'], avoidLabelOverlap: true, label: { fontSize: 11, color: C.text }, data: (charts.checkinBreakdown || []).map((d) => ({ name: d.name, value: d.value })) }],
+  };
   const hBar = (data, color) => {
     const items = (data || []).slice().reverse();
     return {
@@ -63,7 +73,12 @@ function buildOptions(charts) {
       series: [{ type: 'bar', data: items.map((d) => d.value), itemStyle: { color, borderRadius: [0, 3, 3, 0] }, barWidth: '55%' }],
     };
   };
-  return { bookingOption, recordOption, statusOption, courseOption: hBar(charts.courseDist, C.gold), teacherOption: hBar(charts.teacherWorkload, C.green) };
+  return {
+    bookingOption, recordOption, statusOption, checkinOption,
+    courseOption: hBar(charts.courseDist, C.gold),
+    studentOption: hBar(charts.studentDist, C.orange),
+    teacherOption: hBar(charts.teacherWorkload, C.green),
+  };
 }
 
 export default function Dashboard({ user }) {
@@ -77,37 +92,50 @@ export default function Dashboard({ user }) {
       api.stats().then(setStats).catch(() => {});
       api.charts().then(setCharts).catch(() => {});
     } else {
-      Promise.all([api.teacherCourses(), api.teacherStudents(), api.teacherRecords()])
-        .then(([c, s, r]) => setStats({ members: s.length, courses: c.length, bookings: 0, pendingBookings: 0, records: r.length, availableSlots: 0 }))
-        .catch(() => {});
+      Promise.all([api.teacherStats(), api.teacherCharts()])
+        .then(([s, c]) => { setStats(s); setCharts(c); })
+        .catch(() => { setStats(EMPTY_TEACHER_STATS); setCharts(null); });
     }
   }, [role]);
 
   if (!stats) return (
     <>
       <Typography.Title level={4} style={{ marginTop: 0 }}>数据概览</Typography.Title>
-      <Empty description="加载中…（请确保后端服务已启动于 3001 端口）" />
+      <Empty description="加载中…" />
     </>
   );
 
-  const cards = [
+  const cards = role === 'admin' ? [
     { l: '会员总数', n: stats.members, to: '/students' },
     { l: '在售课程', n: stats.courses, to: '/courses' },
     { l: '累计预约', n: stats.bookings, to: '/records' },
     { l: '待确认预约', n: stats.pendingBookings, to: '/records' },
     { l: '已完成课次', n: stats.records, to: '/records' },
     { l: '可约时段', n: stats.availableSlots, to: '/schedule' },
+  ] : [
+    { l: '我的学员', n: stats.members, to: '/students' },
+    { l: '上架课程', n: stats.courses, to: '/courses' },
+    { l: '待审核预约', n: stats.pendingBookings, to: '/enrollments' },
+    { l: '已完成课次', n: stats.records, to: '/records' },
+    { l: '今日课程', n: stats.today, to: '/schedule' },
+    { l: '可约时段', n: stats.availableSlots, to: '/schedule' },
   ];
   const opt = charts ? buildOptions(charts) : null;
-  // 注意：charts 可能尚未返回（或教师角色根本不请求图表），此时 opt 为 null
-  // 必须先判空再取字段，否则会抛 Cannot read properties of null (reading 'bookingOption')
-  const chartCards = opt ? [
+  // charts 可能尚未返回，必须先判空再取字段
+  const chartCards = opt ? (role === 'admin' ? [
     ['近 14 天预约趋势', opt.bookingOption, 240],
     ['近 14 天上课趋势', opt.recordOption, 240],
     ['预约状态分布', opt.statusOption, 220],
     ['各课程报名分布', opt.courseOption, 240],
     ['教师总体授课时长(h)', opt.teacherOption, 240],
-  ] : [];
+  ] : [
+    ['近 14 天预约趋势', opt.bookingOption, 240],
+    ['近 14 天上课趋势', opt.recordOption, 240],
+    ['预约状态分布', opt.statusOption, 220],
+    ['各课程报名分布', opt.courseOption, 240],
+    ['学员课次分布', opt.studentOption, 240],
+    ['课次类型分布', opt.checkinOption, 220],
+  ]) : [];
 
   return (
     <>
@@ -124,7 +152,7 @@ export default function Dashboard({ user }) {
         ))}
       </Row>
 
-      {role === 'admin' && (charts ? (
+      {charts ? (
         <div className="chart-grid">
           {chartCards.map(([title, option, height]) => (
             <Card key={title} size="small" title={title} className="chart-card">
@@ -134,9 +162,9 @@ export default function Dashboard({ user }) {
         </div>
       ) : (
         <Card size="small" style={{ marginTop: 16 }}>
-          <Empty description="图表数据加载中…（若长时间空白，请确认后端 /goldenkey/api/admin/charts 正常）" />
+          <Empty description={`图表数据加载中…（若长时间空白，请确认后端 /goldenkey/api/${role === 'admin' ? 'admin' : 'teacher'}/charts 正常）`} />
         </Card>
-      ))}
+      )}
     </>
   );
 }
