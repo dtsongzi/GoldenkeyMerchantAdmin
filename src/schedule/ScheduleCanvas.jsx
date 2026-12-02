@@ -73,7 +73,6 @@ export default function ScheduleCanvas({
   const dragRef = useRef(null);
   const selRef = useRef(null);
   const suppressClick = useRef(false);
-  const autoScrollRef = useRef(false);
   const panRef = useRef(null);   // 横向拖拽平移：与纵向框选/课块拖动按位移方向互斥
 
   const lessonsById = useMemo(() => new Map(lessons.map((l) => [l.id, l])), [lessons]);
@@ -560,7 +559,8 @@ export default function ScheduleCanvas({
     window.addEventListener('pointercancel', onCancel);
   };
 
-  // 选中日期变化时把该列滚入可视区（表头点击 / 日期选择器跳转）
+  // 选中日期变化时把该列定位到可视区（表头点击 / 日期选择器跳转）。
+  // 整学期铺开后首次定位可能跨越几十列，长距离直接跳转；短距离保留平滑过渡。
   useEffect(() => {
     const sc = scrollRef?.current;
     if (!sc || !selectedDate) return;
@@ -569,9 +569,8 @@ export default function ScheduleCanvas({
     const left = Math.max(0, el.offsetLeft - TIME_W);
     // 右侧时间刻度列固定占位，判断可见范围时把它扣掉
     if (left < sc.scrollLeft || left + colW > sc.scrollLeft + sc.clientWidth - TIME_W) {
-      autoScrollRef.current = true;
-      sc.scrollTo({ left, behavior: 'smooth' });
-      setTimeout(() => { autoScrollRef.current = false; }, 700);
+      if (Math.abs(left - sc.scrollLeft) > sc.clientWidth * 1.5) sc.scrollLeft = left;
+      else sc.scrollTo({ left, behavior: 'smooth' });
     }
   }, [selectedDate, colW, days.length, scrollRef]);
 
