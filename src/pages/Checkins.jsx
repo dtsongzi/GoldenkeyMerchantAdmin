@@ -429,6 +429,7 @@ function StatsPanel({ isAdmin, teachers }) {
       {memberId && (
         <Card size="small" title="按学员统计" style={{ marginBottom: 14 }}
           extra={<Typography.Link onClick={() => { setMemberId(undefined); setActiveDate(''); }}>清除学员筛选</Typography.Link>}>
+          <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 10 }}>总体统计</Typography.Title>
           <Table rowKey="memberId" size="small" dataSource={data.students || []} pagination={{ pageSize: 10, showSizeChanger: false }}
             locale={{ emptyText: '所选区间暂无学员课次' }}
             columns={[
@@ -449,6 +450,20 @@ function StatsPanel({ isAdmin, teachers }) {
                   </Typography.Link>
                 ),
               },
+            ]} />
+          <Typography.Title level={5} style={{ marginTop: 18, marginBottom: 10 }}>每个课程的统计</Typography.Title>
+          <Table rowKey={(r) => r.courseId || r.title} size="small" dataSource={(data.students || []).find((s) => s.memberId === memberId)?.courses || []} pagination={false}
+            locale={{ emptyText: '所选区间暂无课程统计' }}
+            columns={[
+              { title: '课程', dataIndex: 'title', key: 'title' },
+              { title: '课次', dataIndex: 'total', key: 'total', width: 90 },
+              { title: '已打卡', dataIndex: 'checked', key: 'checked', width: 90 },
+              { title: '打卡', dataIndex: 'normal', key: 'normal', width: 90 },
+              { title: '补打卡', dataIndex: 'makeup', key: 'makeup', width: 100 },
+              { title: '学员取消', dataIndex: 'student_cancel', key: 'student_cancel', width: 110 },
+              { title: '教师取消', dataIndex: 'teacher_cancel', key: 'teacher_cancel', width: 110 },
+              { title: '未处理', dataIndex: 'unchecked', key: 'unchecked', width: 90 },
+              { title: '打卡率', key: 'rate', width: 100, render: (_, r) => `${r.rate || 0}%` },
             ]} />
         </Card>
       )}
