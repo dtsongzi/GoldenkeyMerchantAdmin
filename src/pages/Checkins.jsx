@@ -231,7 +231,7 @@ function CheckinPanel({ user, isAdmin, teachers }) {
             <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部教师" allowClear value={teacherId}
               onChange={setTeacherId} options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
           )}
-          <Button type="primary" onClick={load}>查询</Button>
+          <Button type="primary" onClick={() => load()}>查询</Button>
         </Space>
       </Card>
       <Table rowKey="id" dataSource={list} columns={columns} loading={loading} size="small"

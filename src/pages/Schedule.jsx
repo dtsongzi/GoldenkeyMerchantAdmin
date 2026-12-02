@@ -303,7 +303,11 @@ export default function Schedule({ user }) {
         await api.restoreLessons({
           ids,
           lessons: snapshot.map((r) => ({
-            ...r, studentIds: (r.students || []).map((x) => x.id),
+            ...r,
+            // 优先用已归一化的 id 数组；仅当没有时才从展示对象兜底，避免快照格式差异导致名单被清空
+            studentIds: Array.isArray(r.student_ids) ? r.student_ids
+              : (Array.isArray(r.studentIds) ? r.studentIds
+                : (Array.isArray(r.students) ? r.students.map((x) => (x && typeof x === 'object' ? x.id : x)) : [])),
           })),
         });
       } catch (e) {
