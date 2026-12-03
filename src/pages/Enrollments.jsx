@@ -213,6 +213,8 @@ function EnrollmentPanel() {
               rows={3}
               maxLength={200}
               showCount
+              // Antd 默认把计数绝对定位在文本框下方，Modal 里会溢出压住底部按钮；改回文档流
+              styles={{ count: { position: 'static', bottom: 'auto', textAlign: 'right', marginTop: 4 } }}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={review.action === 'approve' ? '例如：欢迎加入，记得按时来上课' : '例如：该班名额已满，可改报其它课程'}
@@ -374,6 +376,8 @@ function BookingPanel() {
               rows={3}
               maxLength={200}
               showCount
+              // 同上：计数不绝对定位，避免压住 Modal 底部按钮
+              styles={{ count: { position: 'static', bottom: 'auto', textAlign: 'right', marginTop: 4 } }}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={review.action === 'approve' ? '例如：已安排好，请准时到课' : '例如：该时段已排满，请另选时间'}
