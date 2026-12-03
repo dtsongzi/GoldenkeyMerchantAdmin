@@ -139,6 +139,14 @@ export const api = {
   reviewEnrollment: (id, action, note) =>
     request(`/admin/enrollments/${id}/review`, { method: 'PUT', body: JSON.stringify({ action, note }) }),
 
+  // 预约审核（与报名审核同页；id 为课次 id，审核必须带 memberId）
+  bookings: (q = {}) => request('/admin/bookings' + qs(q)),
+  bookingsStats: () => request('/admin/bookings/stats'),
+  reviewBooking: (lessonId, memberId, action, note) =>
+    request(`/admin/bookings/${lessonId}/review`, {
+      method: 'PUT', body: JSON.stringify({ memberId, action, note }),
+    }),
+
   // 上课记录
   listRecords: (q = {}) => request('/admin/records' + qs(q)),
   teacherRecords: (q = {}) => request('/teacher/records' + qs(q)),

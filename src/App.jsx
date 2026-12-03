@@ -32,7 +32,14 @@ function Shell({ user, onLogout, children }) {
   };
   useEffect(loadProfile, [user?.role]);
   useEffect(() => {
-    const refresh = () => api.enrollmentStats().then((s) => setPending(s.pending || 0)).catch(() => {});
+    // 待审数 = 待审核报名 + 待审核预约；任一接口失败都不让另一半数字消失
+    const refresh = async () => {
+      const [enroll, booking] = await Promise.all([
+        api.enrollmentStats().catch(() => ({ pending: 0 })),
+        api.bookingsStats().catch(() => ({ pending: 0 })),
+      ]);
+      setPending((enroll?.pending || 0) + (booking?.pending || 0));
+    };
     refresh();
     // 审核页提交后立即刷新待审数，无需切换页面
     window.addEventListener('gk:enroll-reviewed', refresh);
@@ -40,7 +47,7 @@ function Shell({ user, onLogout, children }) {
   }, [location.pathname]);
   const items = [
     { key: '/dashboard', icon: <DashboardOutlined />, label: '数据概览' },
-    { key: '/enrollments', icon: <AuditOutlined />, label: <span>报名审核 {pending > 0 && <Badge count={pending} size="small" offset={[4, -2]} />}</span> },
+    { key: '/enrollments', icon: <AuditOutlined />, label: <span>报名 / 预约审核 {pending > 0 && <Badge count={pending} size="small" offset={[4, -2]} />}</span> },
     { key: '/teachers', icon: <IdcardOutlined />, label: '教师管理', adminOnly: true },
     { key: '/semesters', icon: <ScheduleOutlined />, label: '学期管理', adminOnly: true },
     { key: '/classrooms', icon: <HomeOutlined />, label: '教室管理', adminOnly: true },
