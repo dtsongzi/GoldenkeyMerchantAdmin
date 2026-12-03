@@ -64,7 +64,7 @@ export default function ScheduleCanvas({
   pendingNew, replacedIds, draftDefaults, defaultDurationMin,
 }) {
   const hourStart = settings.startHour ?? 7;
-  const hourEnd = settings.endHour ?? 21;
+  const hourEnd = settings.endHour ?? 23;
   // 单击空白新建时的时长来自课程模板预设（默认取课程的单次时长）
   const defaultDurH = Math.max(0.25, Math.min(4, Number(defaultDurationMin) / 60 || 1));
   const gridH = (hourEnd - hourStart) * HOUR_PX;

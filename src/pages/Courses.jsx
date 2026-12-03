@@ -119,7 +119,7 @@ export default function Courses({ user }) {
             total_lessons: Number(values.total_lessons || 0), hours,
             status: Number(values.status), sort: Number(values.sort || 0) }
         : { title: values.title, category: values.category, description: values.description,
-            cover_image: values.cover_image, photos: values.photos || '[]',
+            cover_image: values.cover_image, photos: JSON.stringify(parsePhotos(values.photos)),
             duration_min: Number(values.duration_min),
             total_lessons: Number(values.total_lessons || 0), hours };
       if (isAdmin) {

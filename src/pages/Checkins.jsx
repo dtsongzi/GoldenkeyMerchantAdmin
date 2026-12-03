@@ -108,16 +108,14 @@ function CheckinPanel({ user, isAdmin, teachers }) {
     student_cancel: { title: '学员取消', desc: '学员原因取消，不扣学员课次；需先绑定学员。' },
     teacher_cancel: { title: '教师取消', desc: '教师原因取消，不扣学员课次；无需绑定学员。' },
   };
-  // 当前课程可用的子动作：学员取消与已绑定学员联动；后端未返回新标志时按旧标志兜底
+  // 当前课程可用的子动作：学员取消与已绑定学员联动
   const actionsOf = (row) => {
     const withStudents = hasStudents(row);
-    const studentCancel = row.canStudentCancel != null ? row.canStudentCancel : !!row.canCancel;
-    const teacherCancel = row.canTeacherCancel != null ? row.canTeacherCancel : !!row.canCancel;
     const actions = [];
     if (row.canCheckin && withStudents) actions.push('normal');
     if (row.canMakeup && withStudents) actions.push('makeup');
-    if (studentCancel && withStudents) actions.push('student_cancel');
-    if (teacherCancel) actions.push('teacher_cancel');
+    if (row.canStudentCancel && withStudents) actions.push('student_cancel');
+    if (row.canTeacherCancel) actions.push('teacher_cancel');
     return actions;
   };
   // 只暴露一个「打卡」入口：点击后选择子动作，选中立即提交

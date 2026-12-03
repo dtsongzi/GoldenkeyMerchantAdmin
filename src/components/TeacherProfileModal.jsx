@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { App as AntApp, Form, Input, Modal, Select, Typography } from 'antd';
 import { api } from '../api.js';
-import { AvatarPicker, PhotoPicker } from './teacherImages.jsx';
+import { AvatarPicker, PhotoPicker, parsePhotos } from './teacherImages.jsx';
 
 /** 教师本人资料设置：侧边栏「金钥匙」右侧头像点击后弹出，与小程序共用 /teacher/profile */
 export default function TeacherProfileModal({ open, profile, onClose, onSaved }) {
@@ -37,7 +37,7 @@ export default function TeacherProfileModal({ open, profile, onClose, onSaved })
         bio: v.bio || '',
         resume: v.resume || '',
         avatar: v.avatar || '',
-        photos: v.photos || '[]',
+        photos: JSON.stringify(parsePhotos(v.photos)),
       });
       message.success('个人资料已保存');
       onSaved?.();

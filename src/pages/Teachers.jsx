@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import { PlusOutlined, EditOutlined, KeyOutlined, StopOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
 import { api } from '../api.js';
-import { PhotoPicker, AvatarPicker } from '../components/teacherImages.jsx';
+import { PhotoPicker, AvatarPicker, parsePhotos } from '../components/teacherImages.jsx';
 
 // 只回填 Form 中注册过的字段，避免 setFieldsValue 传入未注册字段
 const FORM_KEYS = ['name', 'gender', 'title', 'phone', 'email', 'joined_at', 'avatar', 'bio', 'resume', 'photos', 'remark', 'sort', 'status', 'username', 'password'];
@@ -54,7 +54,7 @@ export default function Teachers() {
     setEditing({ id: t.id, values: { ...t, joined_at: t.joined_at || '', photos: '[]' } });
     api.adminTeacherDetail(t.id)
       .then((d) => {
-        setEditing({ id: t.id, values: { ...d, joined_at: d.joined_at || '', photos: d.photos || '[]' } });
+        setEditing({ id: t.id, values: { ...d, joined_at: d.joined_at || '', photos: JSON.stringify(d.photos || []) } });
       })
       .catch(() => {}); // 取详情失败仍可编辑其它字段
   };
@@ -65,6 +65,7 @@ export default function Teachers() {
     try {
       const body = {
         ...v,
+        photos: JSON.stringify(parsePhotos(v.photos)),
         sort: Number(v.sort || 0),
         status: Number(v.status),
       };

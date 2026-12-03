@@ -28,14 +28,16 @@ export function compressToDataUrl(file, maxSide = 1200, quality = 0.82) {
   });
 }
 
+// 服务端详情接口返回数组、列表接口与本地表单值仍是 JSON 数组字符串，两种都要读
 export function parsePhotos(v) {
   if (!v) return [];
-  // 后端 /teacher/profile 已统一返回数组；管理员详情仍返回 JSON 字符串，两种都兼容
   if (Array.isArray(v)) return v;
   try {
     const arr = JSON.parse(v);
     return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 /** 教师照片选择器：本地压缩后以 base64 data URL 存入表单（值 = JSON 数组字符串） */

@@ -73,7 +73,7 @@ export function timesOf(l) { return [parseTime(l.start_time), parseTime(l.end_ti
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function snapHour(v, settings) {
   const raw = settings?.snap === false ? Math.round(v * 4) / 4 : Math.round(v / SNAP_HOUR) * SNAP_HOUR;
-  return clamp(raw, settings?.startHour ?? 7, settings?.endHour ?? 21);
+  return clamp(raw, settings?.startHour ?? 7, settings?.endHour ?? 23);
 }
 // 时段是否重叠（用于「最新改动覆盖同教师旧课」）
 export function timeOverlap(a, b) {

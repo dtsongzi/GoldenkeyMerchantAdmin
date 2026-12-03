@@ -28,33 +28,26 @@ const loadSettings = () => {
 // 每个学期最多存 3 份，最新的排最前；存的是编辑会话快照（整批 lessons + 模板），
 // 载入时暂时覆盖课表，点「完成编辑」才写库。
 const SNAPSHOT_KEY_PREFIX = 'gk_schedule_snapshot_';
-const LEGACY_KEY_PREFIX = 'gk_schedule_draft_';
 const SNAPSHOT_LIMIT = 3;
 const snapshotKeyOf = (semesterId, teacherId) => `${SNAPSHOT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
-const legacyKeyOf = (semesterId, teacherId) => `${LEGACY_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
-// 一键重置要扫掉全部历史前缀的快照/草稿，不能只清当前学期+教师的那个 key
+// 一键重置要扫掉全部本地快照，不能只清当前学期+教师的那个 key
 const clearAllScheduleSnapshots = () => {
   try {
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith(SNAPSHOT_KEY_PREFIX) || k.startsWith(LEGACY_KEY_PREFIX)
-        || (/schedule/i.test(k) && /snapshot|draft|legacy/i.test(k))) {
+      if (k.startsWith(SNAPSHOT_KEY_PREFIX)) {
         localStorage.removeItem(k);
       }
     });
   } catch { /* 隐私模式下 localStorage 不可用，忽略 */ }
 };
-const readSnapshots = (key, legacyKey) => {
+const readSnapshots = (key) => {
   try {
-    const raw = localStorage.getItem(key) || (legacyKey ? localStorage.getItem(legacyKey) : null);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const d = JSON.parse(raw);
-    // 兼容旧版单份数据（对象）：转成列表并补 id，保证可单独删除
-    if (d && !Array.isArray(d) && Array.isArray(d.lessons)) {
-      return [{ ...d, id: d.id || 'legacy' }];
-    }
     if (Array.isArray(d)) {
       return d.filter((x) => x && Array.isArray(x.lessons))
-        .map((x, i) => ({ ...x, id: x.id || `legacy-${i}` }))
+        .map((x, i) => ({ ...x, id: x.id || `snap-${i}` }))
         .slice(0, SNAPSHOT_LIMIT);
     }
     return [];
@@ -250,10 +243,7 @@ export default function Schedule({ user }) {
   // 当前学期/教师变化时检测本地快照
   useEffect(() => {
     if (!activeSemesterId) { setSnapshots([]); return; }
-    setSnapshots(readSnapshots(
-      snapshotKeyOf(activeSemesterId, myTeacherId),
-      legacyKeyOf(activeSemesterId, myTeacherId)
-    ));
+    setSnapshots(readSnapshots(snapshotKeyOf(activeSemesterId, myTeacherId)));
   }, [activeSemesterId, myTeacherId]);
 
   useEffect(() => {
@@ -270,19 +260,13 @@ export default function Schedule({ user }) {
     return true;
   }), [lessons, filter]);
   // ---------- 编辑会话（进入编辑存快照 → 取消编辑整体回滚 / 完成编辑保留） ----------
-  // 两端统一 Lesson 结构：学生名单写 student_ids（与小程序快照 / 服务端 lesson_students 一致），
-  // 同时保留 students 展示对象，写库时由 studentIds 兜底。
-  const normalizeLesson = (r) => {
-    const students = Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [];
-    const ids = Array.isArray(r.student_ids) ? r.student_ids
-      : (Array.isArray(r.studentIds) ? r.studentIds : students.map((s) => s.id));
-    return {
-      ...r,
-      students,
-      student_ids: ids,
-      studentIds: ids,
-    };
-  };
+  // 两端统一 Lesson 结构：学生名单只写 student_ids（与小程序快照 / 服务端 lesson_students 一致），
+  // 同时保留 students 展示对象。
+  const normalizeLesson = (r) => ({
+    ...r,
+    students: Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [],
+    student_ids: Array.isArray(r.student_ids) ? r.student_ids : [],
+  });
   const snapshotAll = () => lessonsRef.current.map(normalizeLesson);
   // 快照 / 撤销快照必须覆盖整个学期：按重复规则排到当前视图之外的课程也要一起保存和恢复。
   const fetchAllSemesterLessons = async () => {
@@ -317,10 +301,7 @@ export default function Schedule({ user }) {
           ids,
           lessons: snapshot.map((r) => ({
             ...r,
-            // 优先用已归一化的 id 数组；仅当没有时才从展示对象兜底，避免快照格式差异导致名单被清空
-            studentIds: Array.isArray(r.student_ids) ? r.student_ids
-              : (Array.isArray(r.studentIds) ? r.studentIds
-                : (Array.isArray(r.students) ? r.students.map((x) => (x && typeof x === 'object' ? x.id : x)) : [])),
+            student_ids: Array.isArray(r.student_ids) ? r.student_ids : [],
           })),
         });
       } catch (e) {
@@ -391,7 +372,7 @@ export default function Schedule({ user }) {
         from, to,
         teacherId: template.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
       });
-      // 重置即已保存：清空全部快照/草稿（含旧版命名），避免旧快照被再次载入导致课表「残留」
+      // 重置即已保存：清空全部本地快照，避免旧快照被再次载入导致课表「残留」
       clearAllScheduleSnapshots();
       setSnapshots([]);
       sessionRef.current = null;
@@ -412,8 +393,6 @@ export default function Schedule({ user }) {
     const capped = list.slice(0, SNAPSHOT_LIMIT);
     try {
       localStorage.setItem(currentSnapshotKey(), JSON.stringify(capped));
-      // 写入新 key 后清掉旧 key，避免删完新快照又从旧 key 冒出来
-      localStorage.removeItem(legacyKeyOf(activeSemesterId, myTeacherId));
     } catch { /* 忽略 */ }
     setSnapshots(capped);
     return capped;
@@ -441,7 +420,7 @@ export default function Schedule({ user }) {
         template: { ...template },
         changes: sessionRef.current?.changes || 0,
       };
-      const list = persistSnapshots([item, ...readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId))]);
+      const list = persistSnapshots([item, ...readSnapshots(currentSnapshotKey())]);
       message.success(`已存为本地快照（当前 ${list.length} / ${SNAPSHOT_LIMIT} 份）`
         + (list.length >= SNAPSHOT_LIMIT ? '，最早一份已覆盖' : ''));
     } catch (e) {
@@ -452,7 +431,7 @@ export default function Schedule({ user }) {
   // 打开快照列表：只读态也能查看，点列表内的「载入」才真正载入
   const openSnapshotList = () => {
     if (!canEdit) { message.info('当前账号没有排课权限'); return; }
-    const list = readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId));
+    const list = readSnapshots(currentSnapshotKey());
     if (!list.length) { message.warning('暂无快照'); setSnapshots([]); return; }
     setSnapshots(list);
     setSnapshotListOpen(true);
@@ -506,7 +485,7 @@ export default function Schedule({ user }) {
   };
 
   const removeSnapshot = (id) => {
-    const next = persistSnapshots(readSnapshots(currentSnapshotKey(), legacyKeyOf(activeSemesterId, myTeacherId)).filter((s) => s.id !== id));
+    const next = persistSnapshots(readSnapshots(currentSnapshotKey()).filter((s) => s.id !== id));
     if (!next.length) setSnapshotListOpen(false);
     message.success(next.length ? '已删除该快照' : '已删除最后一个快照');
   };

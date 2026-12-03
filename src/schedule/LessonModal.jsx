@@ -21,7 +21,7 @@ function initialForm(lesson, initial, meta) {
       title: lesson.title || '',
       teacher_id: t ?? undefined,
       classroom_id: lesson.classroom_id ?? undefined,
-      studentIds: (lesson.students || []).map((s) => s.id),
+      student_ids: Array.isArray(lesson.student_ids) ? [...lesson.student_ids] : [],
       slot_date: lesson.slot_date,
       start: parseTime(lesson.start_time),
       end: parseTime(lesson.end_time),
@@ -39,10 +39,10 @@ function initialForm(lesson, initial, meta) {
     title: meta.defaultCourseTitle || '',
     teacher_id: t ?? undefined,
     classroom_id: initial?.classroomId ?? meta.defaultClassroomId,
-    studentIds: [],
+    student_ids: [],
     slot_date: initial?.date,
     start: s,
-    end: Math.min(meta.settings?.endHour ?? 21,
+    end: Math.min(meta.settings?.endHour ?? 23,
       s + (initial?.end && initial.end > s ? initial.end - s : defaultDurH)),
     remark: meta.defaultRemark || '',
       lesson_status: 'normal',
@@ -63,7 +63,7 @@ export default function LessonModal({
   const changeRef = useRef(onFormChange);
   changeRef.current = onFormChange;
   useEffect(() => { changeRef.current?.(f); }, [f]);
-  const settings = meta.settings || { startHour: 7, endHour: 21 };
+  const settings = meta.settings || { startHour: 7, endHour: 23 };
 
   const courseOptions = (meta.courses || []).map((c) => ({
     value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}`,
@@ -84,7 +84,7 @@ export default function LessonModal({
       title: f.title.trim(),
       teacher_id: f.teacher_id,
       classroom_id: f.classroom_id ?? null,
-      studentIds: f.studentIds,
+      student_ids: f.student_ids,
       slot_date: f.slot_date,
       start_time: toTimeStr(f.start),
       end_time: toTimeStr(f.end),
@@ -162,8 +162,8 @@ export default function LessonModal({
           <label>上课学生（可多选、可搜索）</label>
           <Select style={{ width: '100%' }} mode="multiple" allowClear showSearch
             optionFilterProp="label" maxTagCount="responsive" placeholder="搜索并选择学生"
-            options={memberOptions} value={f.studentIds} disabled={readOnly}
-            onChange={(v) => set({ studentIds: v })} />
+            options={memberOptions} value={f.student_ids} disabled={readOnly}
+            onChange={(v) => set({ student_ids: v })} />
         </div>
 
         <div className="sc-form-item">
