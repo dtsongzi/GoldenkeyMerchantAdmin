@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Card, Row, Col, Select, Input, Button, Space, Tag, Alert, Table, Checkbox, App as AntApp, Typography,
+  Modal, Tabs,
 } from 'antd';
-import { SendOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
-import { api } from '../api.js';
+import { SendOutlined, ReloadOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons';
+import { api, currentUser } from '../api.js';
 
 const { Text, Paragraph } = Typography;
 
@@ -12,13 +13,15 @@ export default function Push() {
   const [templates, setTemplates] = useState([]);
   const [students, setStudents] = useState([]);
   const [templateKey, setTemplateKey] = useState('checkin');
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const [fieldValues, setFieldValues] = useState({});
   const [selected, setSelected] = useState([]);
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configDraft, setConfigDraft] = useState({});
+  const isAdmin = currentUser()?.role === 'admin';
 
   const load = async () => {
     setLoading(true);
@@ -34,6 +37,15 @@ export default function Push() {
   useEffect(() => { load(); }, []);
 
   const current = templates.find((t) => t.key === templateKey);
+  const fields = current?.fields || [];
+  const fieldSignature = fields.map((f) => `${f.name}:${f.code}`).join('|');
+
+  // 切换模板时清空输入，避免把上一模板的值误带到新占位。
+  useEffect(() => {
+    setFieldValues(Object.fromEntries(fields.map((f) => [f.name, ''])));
+  }, [templateKey, fieldSignature]);
+
+  const title = String(fieldValues.course || fields.map((f) => fieldValues[f.name]).find(Boolean) || '').trim();
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return students;
@@ -60,21 +72,64 @@ export default function Push() {
     },
   ];
 
+  const openConfig = () => {
+    const draft = {};
+    templates.forEach((t) => {
+      draft[t.key] = {
+        templateId: t.templateId || '',
+        fields: Object.fromEntries((t.configFields || []).map((f) => [f.name, f.code || ''])),
+      };
+    });
+    setConfigDraft(draft);
+    setConfigOpen(true);
+  };
+
+  const setConfigValue = (key, name, value) => {
+    setConfigDraft((prev) => ({
+      ...prev,
+      [key]: {
+        ...(prev[key] || { templateId: '', fields: {} }),
+        ...(name === 'templateId'
+          ? { templateId: value }
+          : { fields: { ...(prev[key]?.fields || {}), [name]: value } }),
+      },
+    }));
+  };
+
+  const saveConfig = async () => {
+    try {
+      await api.savePushTemplateConfig({ templates: configDraft });
+      message.success('模板配置已保存，立即生效');
+      setConfigOpen(false);
+      await load();
+    } catch (e) {
+      message.error(e.message || '保存失败');
+    }
+  };
+
   const submit = () => {
     if (!selected.length) { message.warning('请先选择学员'); return; }
-    if (!title.trim() || !content.trim()) { message.warning('请填写通知标题和内容'); return; }
+    if (!fields.length) { message.warning('模板字段未加载，请刷新后重试'); return; }
+    const payload = {};
+    for (const f of fields) {
+      const v = String(fieldValues[f.name] || '').trim();
+      if (!v) { message.warning(`请填写${f.label}`); return; }
+      if (f.maxLength && v.length > f.maxLength) { message.warning(`${f.label}最多 ${f.maxLength} 字`); return; }
+      payload[f.name] = v;
+    }
+    const sendTitle = title || payload[fields[0].name] || '通知';
     modal.confirm({
       title: '确认发送通知',
-      content: `将向 ${selected.length} 名学员发送「${title.trim()}」，站内消息必定送达；微信通知取决于学员是否已订阅且有额度。`,
+      content: `将向 ${selected.length} 名学员发送「${sendTitle}」，站内消息必定送达；微信通知取决于学员是否已订阅且有额度。`,
       okText: '确认发送',
       cancelText: '取消',
       onOk: async () => {
         setSending(true);
         try {
-          const r = await api.sendPush({ memberIds: selected, templateKey, title: title.trim(), content: content.trim() });
+          const r = await api.sendPush({ memberIds: selected, templateKey, fields: payload });
           setResult(r);
           message.success(`已发送 ${r.total} 名学员${r.wxSent ? `，微信送达 ${r.wxSent} 人` : ''}`);
-          setContent('');
+          setFieldValues(Object.fromEntries(fields.map((f) => [f.name, ''])));
         } catch (e) {
           message.error(e.message || '发送失败');
         } finally {
@@ -86,9 +141,14 @@ export default function Push() {
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
-        <h2 style={{ margin: 0, color: '#3c3730' }}>消息推送</h2>
-        <Text type="secondary">给指定学员发送通知。站内消息必定送达；微信服务通知需学员已在小程序订阅且额度充足。</Text>
+      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div>
+          <h2 style={{ margin: 0, color: '#3c3730' }}>消息推送</h2>
+          <Text type="secondary">按微信模板占位逐项填写，输入内容原样下发；站内消息必定送达，微信服务通知需学员已订阅且额度充足。</Text>
+        </div>
+        {isAdmin && (
+          <Button icon={<SettingOutlined />} onClick={openConfig}>模板配置</Button>
+        )}
       </div>
 
       {current && !current.configured && (
@@ -112,26 +172,52 @@ export default function Push() {
                   }))}
                 />
               </div>
-              <div>
-                <Text type="secondary" style={{ fontSize: 12 }}>通知标题</Text>
-                <Input
-                  value={title} onChange={(e) => setTitle(e.target.value)}
-                  placeholder="例如：本周上课提醒" maxLength={120} style={{ marginTop: 4 }}
+
+              {fields.length ? fields.map((f) => (
+                <div key={f.name}>
+                  <Space size={6} wrap style={{ marginBottom: 4 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{f.label}</Text>
+                    <Tag color="blue" style={{ margin: 0 }}>{f.code}</Tag>
+                    <Text type="secondary" style={{ fontSize: 11 }}>
+                      {f.type === 'time' ? '格式：2026-12-06 10:00' : `最多 ${f.maxLength} 字`}
+                    </Text>
+                  </Space>
+                  {f.name === 'detail' ? (
+                    <Input.TextArea
+                      value={fieldValues[f.name] || ''}
+                      onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      rows={2}
+                      maxLength={f.maxLength || undefined}
+                      showCount={!!f.maxLength}
+                      placeholder={`请输入${f.label}，将显示在微信「${f.code}」位置`}
+                    />
+                  ) : (
+                    <Input
+                      value={fieldValues[f.name] || ''}
+                      onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      maxLength={f.maxLength || undefined}
+                      showCount={!!f.maxLength}
+                      placeholder={`请输入${f.label}，将显示在微信「${f.code}」位置`}
+                    />
+                  )}
+                </div>
+              )) : (
+                <Alert
+                  type="warning" showIcon
+                  message="模板字段未配置"
+                  description="请在 GitHub Secrets 的 WX_TMPL_FIELDS 中配置字段映射后重新部署。"
                 />
-              </div>
-              <div>
-                <Text type="secondary" style={{ fontSize: 12 }}>通知内容</Text>
-                <Input.TextArea
-                  value={content} onChange={(e) => setContent(e.target.value)}
-                  placeholder="填写通知正文，微信模板中会截断到 20 字以内" rows={5} maxLength={2000}
-                  style={{ marginTop: 4 }}
-                />
-              </div>
+              )}
+
+              <Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>
+                每个输入框与右侧占位键一一对应；服务端不做默认值填充，也不会静默截断，超过 20 字请自行精简。
+              </Paragraph>
+
               {result && (
                 <Alert
                   type="success" showIcon
                   message={`已提交 ${result.total} 名学员`}
-                  description={`站内消息 ${result.total} 条；微信送达 ${result.wxSent} 条${result.wxFailed ? `，未送达 ${result.wxFailed} 条（未订阅/无额度）` : ''}${result.skipped ? `；跳过 ${result.skipped} 名越权学员` : ''}。`}
+                  description={`站内消息 ${result.total} 条；微信送达 ${result.wxSent} 条${result.wxFailed ? `，未送达 ${result.wxFailed} 条（未订阅/无额度/微信校验失败，详见服务端日志）` : ''}${result.skipped ? `；跳过 ${result.skipped} 名越权学员` : ''}。`}
                 />
               )}
               <Button type="primary" icon={<SendOutlined />} loading={sending} onClick={submit} block>
@@ -164,6 +250,48 @@ export default function Push() {
           </Card>
         </Col>
       </Row>
+
+      <Modal
+        title="消息模板配置"
+        open={configOpen}
+        onCancel={() => setConfigOpen(false)}
+        onOk={saveConfig}
+        okText="保存并生效"
+        cancelText="取消"
+        width={820}
+      >
+        <Paragraph type="secondary" style={{ fontSize: 12 }}>
+          这里保存的值优先于 GitHub Secrets，保存后立即生效，不需要重新部署。模板 ID 在小程序后台「订阅消息 → 我的模板」中复制；占位键须与模板字段一致。
+        </Paragraph>
+        <Tabs
+          items={templates.map((t) => ({
+            key: t.key,
+            label: t.label,
+            children: (
+              <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>模板 ID</Text>
+                  <Input
+                    value={configDraft[t.key]?.templateId || ''}
+                    onChange={(e) => setConfigValue(t.key, 'templateId', e.target.value)}
+                    placeholder="例如：G1zqbS90A2EXxOjEuxV89j_N5QjijASCsDypAodFXrw"
+                  />
+                </div>
+                {(t.configFields || []).map((f) => (
+                  <div key={f.name}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{f.label}（{f.name}）</Text>
+                    <Input
+                      value={configDraft[t.key]?.fields?.[f.name] || ''}
+                      onChange={(e) => setConfigValue(t.key, f.name, e.target.value)}
+                      placeholder={`请输入模板占位键，例如 ${f.type === 'time' ? 'time19' : 'thing5'}`}
+                    />
+                  </div>
+                ))}
+              </Space>
+            ),
+          }))}
+        />
+      </Modal>
     </div>
   );
 }

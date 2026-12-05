@@ -199,6 +199,7 @@ export const api = {
   // 消息推送：模板 / 可选学员 / 发送
   pushTemplates: () => request('/admin/push/templates'),
   pushStudents: () => request('/admin/push/students'),
+  savePushTemplateConfig: (body) => request('/admin/push/template-config', { method: 'PUT', body: JSON.stringify(body) }),
   sendPush: (body) => request('/admin/push/send', { method: 'POST', body: JSON.stringify(body) }),
 
   errorLogs: (q = {}) => request('/admin/logs' + qs(q)),
