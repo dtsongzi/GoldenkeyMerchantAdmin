@@ -25,6 +25,8 @@ async function request(path, options = {}) {
     const detail = data.detail || '';
     reportFrontendError({
       message: `接口 ${path} 返回 HTTP ${res.status}${detail ? `：${detail}` : ''}`,
+      // 服务端调用栈随 500 响应返回，写入日志的 stack 字段，后台「错误日志」可直接看到出错位置。
+      stack: data.stack || '',
       url: `${BASE}${path}`,
       details: JSON.stringify({ status: res.status, method: options.method || 'GET', error: data.error || '', detail }),
     });
