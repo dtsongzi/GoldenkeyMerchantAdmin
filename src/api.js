@@ -194,6 +194,11 @@ export const api = {
     }),
 
   // 错误日志（仅管理员）
+  // 消息推送：模板 / 可选学员 / 发送
+  pushTemplates: () => request('/admin/push/templates'),
+  pushStudents: () => request('/admin/push/students'),
+  sendPush: (body) => request('/admin/push/send', { method: 'POST', body: JSON.stringify(body) }),
+
   errorLogs: (q = {}) => request('/admin/logs' + qs(q)),
   clearErrorLogs: (before) => request('/admin/logs' + (before ? `?before=${before}` : ''), { method: 'DELETE' }),
 

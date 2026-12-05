@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Layout, Menu, Button, Typography, Badge, Spin, Avatar, Tooltip } from 'antd';
-import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined, HddOutlined } from '@ant-design/icons';
+import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined, HddOutlined, NotificationOutlined } from '@ant-design/icons';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Courses from './pages/Courses.jsx';
@@ -15,6 +15,7 @@ import Semesters from './pages/Semesters.jsx';
 import Classrooms from './pages/Classrooms.jsx';
 import Logs from './pages/Logs.jsx';
 import Ops from './pages/Ops.jsx';
+import Push from './pages/Push.jsx';
 import TeacherProfileModal from './components/TeacherProfileModal.jsx';
 import { api, currentUser, trackEvent } from './api.js';
 
@@ -56,6 +57,7 @@ function Shell({ user, onLogout, children }) {
     { key: '/classrooms', icon: <HomeOutlined />, label: '教室管理', adminOnly: true },
     { key: '/courses', icon: <BookOutlined />, label: '课程管理' },
     { key: '/students', icon: <TeamOutlined />, label: '学生管理' },
+    { key: '/push', icon: <NotificationOutlined />, label: '消息推送' },
     { key: '/schedule', icon: <CalendarOutlined />, label: '排课管理' },
     { key: '/records', icon: <FileTextOutlined />, label: '上课记录' },
     { key: '/checkins', icon: <CheckCircleOutlined />, label: '课程打卡' },
@@ -220,6 +222,7 @@ export default function App() {
       />
       <Route path="/courses" element={<Shell user={user} onLogout={logout}><Courses user={user} /></Shell>} />
       <Route path="/students" element={<Shell user={user} onLogout={logout}><Students user={user} /></Shell>} />
+      <Route path="/push" element={<Shell user={user} onLogout={logout}><Push /></Shell>} />
       <Route path="/schedule" element={<Shell user={user} onLogout={logout}><Schedule user={user} /></Shell>} />
       <Route path="/records" element={<Shell user={user} onLogout={logout}><Records user={user} /></Shell>} />
       <Route path="/checkins" element={<Shell user={user} onLogout={logout}><Checkins user={user} /></Shell>} />
