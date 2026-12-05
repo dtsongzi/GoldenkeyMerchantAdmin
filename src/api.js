@@ -32,6 +32,9 @@ async function request(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data.error || '请求失败');
     err.status = res.status;
+    // 把服务端返回的排障信息挂到 Error 上，页面才能把脚本输出展示出来
+    err.detail = data.detail || '';
+    err.output = data.output || '';
     throw err;
   }
   return data;
