@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
-  Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Space, Typography, Card, App as AntApp,
+  Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Typography, Card, App as AntApp,
   Upload, Image as AntImage,
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.js';
 import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.jsx';
 
-const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, teacher_id: undefined, status: 1, sort: 0 };
-const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0 };
+const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0, teacher_id: undefined, status: 1, sort: 0 };
+const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'description', 'cover_image', 'photos', 'status', 'sort'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'unlimited_lessons', 'valid_months', 'description', 'cover_image', 'photos', 'status', 'sort'];
+const VALID_MONTH_OPTIONS = [
+  { value: 0, label: '不限' }, { value: 3, label: '3 个月' },
+  { value: 6, label: '半年' }, { value: 12, label: '一年' }, { value: 24, label: '两年' },
+];
+const remainingText = (v, unlimited) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
 // 课次数 / 时长统一校验为非负，避免手动输入负数或小数
 const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
 const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
@@ -116,12 +121,16 @@ export default function Courses({ user }) {
     try {
       const body = isAdmin
         ? { ...values, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0), hours,
+            total_lessons: Number(values.total_lessons || 0),
+            unlimited_lessons: values.unlimited_lessons ? 1 : 0,
+            valid_months: Number(values.valid_months || 0), hours,
             status: Number(values.status), sort: Number(values.sort || 0) }
         : { title: values.title, category: values.category, description: values.description,
             cover_image: values.cover_image, photos: JSON.stringify(parsePhotos(values.photos)),
             duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0), hours };
+            total_lessons: Number(values.total_lessons || 0),
+            unlimited_lessons: values.unlimited_lessons ? 1 : 0,
+            valid_months: Number(values.valid_months || 0), hours };
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
         else await api.createCourse(body);
@@ -207,7 +216,8 @@ export default function Courses({ user }) {
     { title: '分类', dataIndex: 'category', key: 'category' },
     { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
     { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v) => `${v} 分钟` },
-    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
+    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v, c) => remainingText(v, c.unlimited_lessons) },
+    { title: '有效期', dataIndex: 'valid_months', key: 'valid_months', render: (v) => VALID_MONTH_OPTIONS.find((o) => o.value === Number(v || 0))?.label || '不限' },
     { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v) => Number(v || 0) },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s) => <StatusTag s={s} /> },
     {
@@ -235,7 +245,8 @@ export default function Courses({ user }) {
       { title: '排课课次', dataIndex: 'bookings', render: (v) => Number(v || 0) },
       { title: '总课次', dataIndex: 'total_lessons', render: (v) => Number(v || 0) },
       { title: '已上课次', dataIndex: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
+      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v, s) => <b style={{ color: '#a8843a' }}>{remainingText(v, s.unlimited_lessons)}</b> },
+      { title: '有效期至', dataIndex: 'valid_until', render: (v) => v || '不限' },
       {
         title: '操作', key: 'lesson_op',
         render: (_, s) => (
@@ -326,6 +337,12 @@ export default function Courses({ user }) {
           </Form.Item>
           <Form.Item label="默认总课次数" name="total_lessons" rules={[nonNegativeInt('总课次数')]} extra="学生报名该课程时的默认总课次数；与学期无关，可在学生管理里单独调整">
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="不限课时" name="unlimited_lessons" valuePropName="checked" extra="开启后学员剩余课时显示「不限」，预约不再按课次限制（仍受有效期约束）">
+            <Switch checkedChildren="不限" unCheckedChildren="限制" />
+          </Form.Item>
+          <Form.Item label="有效期" name="valid_months" extra="报名审核通过时写入学员台账，到期后不能再预约；已有学员台账保持原值">
+            <Select options={VALID_MONTH_OPTIONS} />
           </Form.Item>
           <Form.Item label="课程总时长（小时）" extra="由单次时长 × 默认总课次数自动计算，仅供教师统计总体授课时长，不作为学员课次口径">
             <InputNumber value={totalHours} readOnly disabled precision={2} style={{ width: '100%' }} />

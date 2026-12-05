@@ -70,6 +70,28 @@ function qs(obj) {
   return s ? '?' + s : '';
 }
 
+// 轻量埋点上报：直接 fetch，不走 request()，避免埋点失败触发错误上报造成递归
+export function trackEvent(event, props = {}) {
+  try {
+    const user = currentUser();
+    let sid = sessionStorage.getItem('gk_sid');
+    if (!sid) {
+      sid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem('gk_sid', sid);
+    }
+    fetch(`${BASE}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event: String(event || '').slice(0, 64), source: 'admin',
+        page: `${window.location.pathname}${window.location.search}`,
+        sessionId: sid, role: user?.role || '', userId: user?.username || '',
+        props,
+      }),
+    }).catch(() => {});
+  } catch { /* 埋点失败绝不影响页面 */ }
+}
+
 // 读取当前登录用户（角色 / teacherId）
 export function currentUser() {
   try { return JSON.parse(localStorage.getItem('gk_user') || 'null'); } catch { return null; }
@@ -171,6 +193,38 @@ export const api = {
   // 错误日志（仅管理员）
   errorLogs: (q = {}) => request('/admin/logs' + qs(q)),
   clearErrorLogs: (before) => request('/admin/logs' + (before ? `?before=${before}` : ''), { method: 'DELETE' }),
+
+  // 运维监控（仅管理员）
+  opsOverview: () => request('/admin/ops/overview'),
+  opsApiStats: (q = {}) => request('/admin/ops/api-stats' + qs(q)),
+  opsApiTrend: (q = {}) => request('/admin/ops/api-trend' + qs(q)),
+  opsSlowRequests: (q = {}) => request('/admin/ops/slow-requests' + qs(q)),
+  opsTracks: (q = {}) => request('/admin/ops/tracks' + qs(q)),
+  opsTrackStats: (q = {}) => request('/admin/ops/track-stats' + qs(q)),
+  opsAudit: (q = {}) => request('/admin/ops/audit' + qs(q)),
+  opsBackups: () => request('/admin/ops/backups'),
+  opsCreateBackup: () => request('/admin/ops/backups', { method: 'POST', body: '{}' }),
+  opsDeleteBackup: (name) => request(`/admin/ops/backups/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  opsDownloadBackup: async (name) => {
+    const token = localStorage.getItem('gk_token');
+    const res = await fetch(`${BASE}/admin/ops/backups/${encodeURIComponent(name)}/download`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) { clearSessionAndRedirect(); throw new Error('登录已失效，请重新登录'); }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || '备份下载失败');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   // 教师课程打卡
   checkinLessons: (q = {}) => request('/checkins/lessons' + qs(q)),

@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Layout, Menu, Button, Typography, Badge, Spin, Avatar, Tooltip } from 'antd';
-import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined } from '@ant-design/icons';
+import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined, HddOutlined } from '@ant-design/icons';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Courses from './pages/Courses.jsx';
@@ -14,8 +14,9 @@ import Checkins from './pages/Checkins.jsx';
 import Semesters from './pages/Semesters.jsx';
 import Classrooms from './pages/Classrooms.jsx';
 import Logs from './pages/Logs.jsx';
+import Ops from './pages/Ops.jsx';
 import TeacherProfileModal from './components/TeacherProfileModal.jsx';
-import { api, currentUser } from './api.js';
+import { api, currentUser, trackEvent } from './api.js';
 
 const { Sider, Content } = Layout;
 
@@ -45,6 +46,8 @@ function Shell({ user, onLogout, children }) {
     window.addEventListener('gk:enroll-reviewed', refresh);
     return () => window.removeEventListener('gk:enroll-reviewed', refresh);
   }, [location.pathname]);
+  // 页面浏览埋点：只记路径，管理员可在「运维监控 → 埋点事件」查看访问分布
+  useEffect(() => { trackEvent('page_view', { path: location.pathname }); }, [location.pathname]);
   const items = [
     { key: '/dashboard', icon: <DashboardOutlined />, label: '数据概览' },
     { key: '/enrollments', icon: <AuditOutlined />, label: <span>报名 / 预约审核 {pending > 0 && <Badge count={pending} size="small" offset={[4, -2]} />}</span> },
@@ -57,6 +60,7 @@ function Shell({ user, onLogout, children }) {
     { key: '/records', icon: <FileTextOutlined />, label: '上课记录' },
     { key: '/checkins', icon: <CheckCircleOutlined />, label: '课程打卡' },
     { key: '/logs', icon: <BugOutlined />, label: '错误日志', adminOnly: true },
+    { key: '/ops', icon: <HddOutlined />, label: '运维监控', adminOnly: true },
   ];
   return (
     <>
@@ -223,6 +227,12 @@ export default function App() {
         path="/logs"
         element={user?.role === 'admin'
           ? <Shell user={user} onLogout={logout}><Logs /></Shell>
+          : <Navigate to="/dashboard" replace />}
+      />
+      <Route
+        path="/ops"
+        element={user?.role === 'admin'
+          ? <Shell user={user} onLogout={logout}><Ops /></Shell>
           : <Navigate to="/dashboard" replace />}
       />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
