@@ -22,9 +22,9 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   user?: User | null; isAdmin: boolean; teachers: AnyRecord[];
 }) {
   const { message, modal } = AntApp.useApp();
-  // 默认按当前学期查课；没有当前学期时退回前后 30 天（与小程序打卡页一致）
-  const fallbackRange = () => [dayjs().subtract(30, 'day'), dayjs().add(30, 'day')];
-  const [range, setRange] = useState<any>(fallbackRange);
+  // 默认定位到当前月份：查询范围与顶部日历都从本月开始
+  const currentMonthRange = () => [dayjs().startOf('month'), dayjs().endOf('month')];
+  const [range, setRange] = useState<any>(currentMonthRange);
   const [calendarMonth, setCalendarMonth] = useState(() => dayjs().format('YYYY-MM'));
   const [activeDate, setActiveDate] = useState('');
   const [teacherId, setTeacherId] = useState(isAdmin ? undefined : (user?.teacherId || undefined));
@@ -63,16 +63,9 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   };
 
   useEffect(() => {
-    let alive = true;
-    api.currentSemester().then((s: any) => {
-      if (!alive) return;
-      const r = s && s.start_date && s.end_date
-        ? [dayjs(s.start_date), dayjs(s.end_date)]
-        : fallbackRange();
-      setRange(r);
-      load(r, true);
-    }).catch(() => { if (alive) load(range, true); });
-    return () => { alive = false; };
+    const r = currentMonthRange();
+    setRange(r);
+    load(r, true);
     /* eslint-disable-next-line */
   }, [teacherId]);
 
@@ -257,7 +250,7 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程；顶部日历按当前筛选结果统计每天课次与打卡数，点击日期只过滤下方课程表，再次点击取消。未处理课程的学员名单可点击切换；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：统一点击「打卡」后选择打卡 / 补打卡 / 学员取消 / 教师取消，选中即提交。打卡与补打卡需先绑定学员，学员取消同样需已绑定学员；教师取消无需学员。两种取消只记状态，不扣学员课次。
+        默认定位并展示当前月份的课程；顶部日历按当前筛选结果统计每天课次与打卡数，点击日期只过滤下方课程表，再次点击取消。未处理课程的学员名单可点击切换；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：统一点击「打卡」后选择打卡 / 补打卡 / 学员取消 / 教师取消，选中即提交。打卡与补打卡需先绑定学员，学员取消同样需已绑定学员；教师取消无需学员。两种取消只记状态，不扣学员课次。
       </Typography.Paragraph>
       <Card size="small" title="日期筛选" style={{ marginBottom: 14 }}
         extra={activeDate ? <Typography.Link onClick={() => setActiveDate('')}>清除日期筛选</Typography.Link> : null}>
@@ -391,13 +384,12 @@ function StatsPanel({ isAdmin, teachers }) {
     p.then((list: any) => { if (alive) setStudents(list || []); }).catch(() => {});
     return () => { alive = false; };
   }, [isAdmin]);
-  // 默认落在当前学期：月视图取其开始月，学期视图直接选中它
+  // 默认定位当前月份；仅学期视图自动选中当前学期
   useEffect(() => {
     let alive = true;
     api.currentSemester().then((s: any) => {
       if (!alive || !s) return;
       if (s.id) setSemesterId(s.id);
-      if (s.start_date) { setMonth(dayjs(s.start_date)); setActiveDate(''); }
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
