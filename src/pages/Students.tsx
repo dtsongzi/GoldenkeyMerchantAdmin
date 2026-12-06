@@ -3,21 +3,22 @@ import {
   Table, Typography, Card, Button, Modal, Form, InputNumber, Space, Tag, Popconfirm, App as AntApp,
 } from 'antd';
 import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined } from '@ant-design/icons';
-import { api, currentUser } from '../api.js';
+import { api, currentUser } from '../api.ts';
+import type { User } from '../types.ts';
 
-export default function Students({ user }) {
+export default function Students({ user }: { user?: User | null }) {
   const { message } = AntApp.useApp();
   // fail-closed：取不到角色时按最小权限 teacher 处理
   const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
-  const [list, setList] = useState([]);
-  const [expanded, setExpanded] = useState(null);
-  const [detail, setDetail] = useState({});
-  const [hours, setHours] = useState({});          // memberId -> 课次台账
-  const [lessonEdit, setLessonEdit] = useState(null);
+  const [list, setList] = useState<any[]>([]);
+  const [expanded, setExpanded] = useState<any>(null);
+  const [detail, setDetail] = useState<any>({});
+  const [hours, setHours] = useState<any>({});          // memberId -> 课次台账
+  const [lessonEdit, setLessonEdit] = useState<any>(null);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
-  const [actingId, setActingId] = useState(null);
+  const [actingId, setActingId] = useState<any>(null);
 
   const load = () => {
     const p = isAdmin ? api.listMembers() : api.teacherStudents();
@@ -25,21 +26,21 @@ export default function Students({ user }) {
   };
   useEffect(() => { load(); }, []);
 
-  const loadDetail = (id) => {
+  const loadDetail = (id: any) => {
     if (detail[id]) return;
     const fn = isAdmin ? api.studentDetail(id) : api.teacherStudentDetail(id);
-    fn.then((d) => setDetail((prev) => ({ ...prev, [id]: d }))).catch(() => {});
+    fn.then((d: any) => setDetail((prev: any) => ({ ...prev, [id]: d }))).catch(() => {});
     api.courseHours({ memberId: id })
-      .then((rows) => setHours((prev) => ({ ...prev, [id]: rows || [] })))
-      .catch(() => setHours((prev) => ({ ...prev, [id]: [] })));
+      .then((rows: any) => setHours((prev: any) => ({ ...prev, [id]: rows || [] })))
+      .catch(() => setHours((prev: any) => ({ ...prev, [id]: [] })));
   };
-  const toggle = (exp, record) => {
+  const toggle = (exp: any, record: any) => {
     const id = exp ? record.id : null;
     setExpanded(id);
     if (id) loadDetail(id);
   };
 
-  const openLessonEdit = (memberId, r) => {
+  const openLessonEdit = (memberId: any, r: any) => {
     setLessonEdit({ memberId, courseId: r.course_id, record: r });
     form.setFieldsValue({ total_lessons: r.total_lessons, used_lessons: r.used_lessons });
   };
@@ -56,50 +57,50 @@ export default function Students({ user }) {
       const updated = await api.updateCourseHours(lessonEdit.memberId, lessonEdit.courseId, {
         total_lessons: total, used_lessons: used,
       });
-      setHours((prev) => ({
+      setHours((prev: any) => ({
         ...prev,
-        [lessonEdit.memberId]: (prev[lessonEdit.memberId] || []).map((x) =>
+        [lessonEdit.memberId]: (prev[lessonEdit.memberId] || []).map((x: any) =>
           x.course_id === lessonEdit.courseId ? { ...x, ...updated } : x),
       }));
       message.success('课次数已更新');
       setLessonEdit(null);
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
     finally { setSaving(false); }
   };
 
-  const runAction = async (p, ok, id) => {
+  const runAction = async (p: any, ok: any, id: any) => {
     setActingId(id);
     try { await p; message.success(ok); load(); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
     finally { setActingId(null); }
   };
 
-  const columns = [
+  const columns: any[] = [
     { title: '姓名', dataIndex: 'name', key: 'name' },
-    { title: '手机号', dataIndex: 'phone', key: 'phone', render: (v) => v || '-' },
-    { title: '排课课次', dataIndex: 'booking_count', key: 'booking_count', render: (v) => v || 0 },
-    { title: '已上课次', key: 'done_lessons', render: (_, m) => <b style={{ color: '#2c6b48' }}>{Number(m.done_lessons ?? 0)}</b> },
-    { title: '未上课次', key: 'upcoming_lessons', render: (_, m) => <b style={{ color: '#a8843a' }}>{Number(m.upcoming_lessons ?? 0)}</b> },
-    { title: '注册时间', dataIndex: 'created_at', key: 'created_at', render: (v) => v || '-' },
+    { title: '手机号', dataIndex: 'phone', key: 'phone', render: (v: any) => v || '-' },
+    { title: '排课课次', dataIndex: 'booking_count', key: 'booking_count', render: (v: any) => v || 0 },
+    { title: '已上课次', key: 'done_lessons', render: (_: any, m: any) => <b style={{ color: '#2c6b48' }}>{Number(m.done_lessons ?? 0)}</b> },
+    { title: '未上课次', key: 'upcoming_lessons', render: (_: any, m: any) => <b style={{ color: '#a8843a' }}>{Number(m.upcoming_lessons ?? 0)}</b> },
+    { title: '注册时间', dataIndex: 'created_at', key: 'created_at', render: (v: any) => v || '-' },
   ];
   if (isAdmin) {
     columns.push(
       {
-        title: '登录账号', key: 'account', render: (_, m) => (
+        title: '登录账号', key: 'account', render: (_: any, m: any) => (
           m.username
             ? <span>{m.username} <Tag color={m.is_initial ? 'orange' : 'default'}>{m.is_initial ? '初始密码' : '已修改'}</Tag></span>
             : <Typography.Text type="secondary">未开通</Typography.Text>
         ),
       },
-      { title: '初始密码', key: 'initial_password', render: (_, m) => m.initial_password || '-' },
+      { title: '初始密码', key: 'initial_password', render: (_: any, m: any) => m.initial_password || '-' },
       {
-        title: '账号状态', key: 'status', render: (_, m) =>
+        title: '账号状态', key: 'status', render: (_: any, m: any) =>
           Number(m.status) === 0 ? <Tag color="red">已封禁</Tag> : <Tag color="green">正常</Tag>,
       },
       {
         title: '操作', key: 'actions', width: 230,
-        render: (_, m) => (
-          <Space size={4} wrap onClick={(e) => e.stopPropagation()}>
+        render: (_: any, m: any) => (
+          <Space size={4} wrap onClick={(e: any) => e.stopPropagation()}>
             <Button size="small" type="link" icon={<KeyOutlined />} loading={actingId === m.id}
               onClick={() => runAction(api.resetMemberPassword(m.id), '密码已重置为初始密码', m.id)}>重置密码</Button>
             <Button size="small" type="link" icon={Number(m.status) === 0 ? <UndoOutlined /> : <StopOutlined />}
@@ -118,29 +119,29 @@ export default function Students({ user }) {
     );
   }
 
-  const hourCols = (memberId) => [
+  const hourCols = (memberId: any) => [
     { title: '课程', dataIndex: 'course_title', key: 'course_title' },
-    { title: '授课教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
-    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v) => Number(v || 0) },
-    { title: '已上课次', dataIndex: 'used_lessons', key: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
-    { title: '操作', key: 'op', render: (_, r) => (
+    { title: '授课教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v: any) => v || '-' },
+    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any) => Number(v || 0) },
+    { title: '已上课次', dataIndex: 'used_lessons', key: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
+    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v: any) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
+    { title: '操作', key: 'op', render: (_: any, r: any) => (
       <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openLessonEdit(memberId, r)}>修改课次</Button>
     ) },
   ];
 
-  const expandedRowRender = (record) => {
+  const expandedRowRender = (record: any) => {
     const d = detail[record.id];
     if (!d) return <Typography.Text type="secondary">加载中…</Typography.Text>;
     const courseCols = [
       { title: '课程', dataIndex: 'title' },
       { title: '排课课次', dataIndex: 'bookings' },
       { title: '已完成', dataIndex: 'completed' },
-      { title: '已完成时长(h)', dataIndex: 'completed_hours', render: (v) => Number(v || 0).toFixed(1) },
+      { title: '已完成时长(h)', dataIndex: 'completed_hours', render: (v: any) => Number(v || 0).toFixed(1) },
     ];
     const rows = hours[record.id] || [];
     return (
-      <div className="detail-box" onClick={(e) => e.stopPropagation()}>
+      <div className="detail-box" onClick={(e: any) => e.stopPropagation()}>
         <div className="detail-sec">
           <Space align="center" size={8}><b>课程课次台账</b><Tag color="blue">单位：课次</Tag></Space>
           <Typography.Paragraph type="secondary" style={{ margin: '6px 0 10px' }}>
@@ -197,7 +198,7 @@ export default function Students({ user }) {
             <Form form={form} layout="vertical" preserve={false}>
               <Form.Item name="total_lessons" label="总课次数" rules={[
                 { required: true, message: '请输入总课次数' },
-                { validator: (_, v) => {
+                { validator: (_: any, v: any) => {
                   if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
                   return Promise.reject(new Error('总课次数须为非负整数'));
                 } },
@@ -206,7 +207,7 @@ export default function Students({ user }) {
               </Form.Item>
               <Form.Item name="used_lessons" label="已上课次数" rules={[
                 { required: true, message: '请输入已上课次数' },
-                { validator: (_, v) => {
+                { validator: (_: any, v: any) => {
                   if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
                   return Promise.reject(new Error('已上课次数须为非负整数'));
                 } },

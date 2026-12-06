@@ -4,36 +4,36 @@ import {
   Avatar, Row, Col, Tooltip,
 } from 'antd';
 import { PlusOutlined, EditOutlined, KeyOutlined, StopOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
-import { api } from '../api.js';
-import { PhotoPicker, AvatarPicker, parsePhotos } from '../components/teacherImages.jsx';
+import { api } from '../api.ts';
+import { PhotoPicker, AvatarPicker, parsePhotos } from '../components/teacherImages.tsx';
 
 // 只回填 Form 中注册过的字段，避免 setFieldsValue 传入未注册字段
 const FORM_KEYS = ['name', 'gender', 'title', 'phone', 'email', 'joined_at', 'avatar', 'bio', 'resume', 'photos', 'remark', 'sort', 'status', 'username', 'password'];
-const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
+const pickFormValues = (o: any) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
 
 const EMPTY = {
   name: '', gender: '女', title: '钢琴教师', phone: '', email: '', joined_at: '',
   avatar: '', bio: '', resume: '', photos: '[]', remark: '', sort: 0, status: 1, username: '', password: '',
 };
 
-const genderColor = { 男: 'blue', 女: 'magenta', 保密: 'default' };
+const genderColor: Record<string, string> = { 男: 'blue', 女: 'magenta', 保密: 'default' };
 
 export default function Teachers() {
   const { message, modal } = AntApp.useApp();
-  const [list, setList] = useState([]);
+  const [list, setList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
-  const [editing, setEditing] = useState(null); // { id, values }
+  const [editing, setEditing] = useState<any>(null); // { id, values }
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
-  const [pwdTarget, setPwdTarget] = useState(null);
+  const [pwdTarget, setPwdTarget] = useState<any>(null);
   const [pwdForm] = Form.useForm();
 
   const load = (kw = keyword) => {
     setLoading(true);
     api.listAdminTeachers(kw ? { keyword: kw } : {})
       .then(setList)
-      .catch((e) => { message.error(e.message || '教师列表加载失败'); setList([]); })
+      .catch((e: any) => { message.error(e.message || '教师列表加载失败'); setList([]); })
       .finally(() => setLoading(false));
   };
 
@@ -49,11 +49,11 @@ export default function Teachers() {
   }, [pwdTarget, pwdForm]);
 
   const openNew = () => setEditing({ id: null, values: { ...EMPTY } });
-  const openEdit = (t) => {
+  const openEdit = (t: any) => {
     // 列表不含照片（base64 体积大），编辑时按 id 取回完整档案
     setEditing({ id: t.id, values: { ...t, joined_at: t.joined_at || '', photos: '[]' } });
     api.adminTeacherDetail(t.id)
-      .then((d) => {
+      .then((d: any) => {
         setEditing({ id: t.id, values: { ...d, joined_at: d.joined_at || '', photos: JSON.stringify(d.photos || []) } });
       })
       .catch(() => {}); // 取详情失败仍可编辑其它字段
@@ -79,7 +79,7 @@ export default function Teachers() {
       }
       setEditing(null);
       load();
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '保存失败');
     } finally {
       setSaving(false);
@@ -92,12 +92,12 @@ export default function Teachers() {
       await api.resetTeacherPassword(pwdTarget.id, v.password);
       message.success(`已重置 ${pwdTarget.name} 的登录密码`);
       setPwdTarget(null);
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '重置失败');
     }
   };
 
-  const toggleStatus = (t) => {
+  const toggleStatus = (t: any) => {
     const next = t.status === 1 ? 0 : 1;
     modal.confirm({
       title: next === 1 ? `启用 ${t.name}？` : `停用 ${t.name}？`,
@@ -112,7 +112,7 @@ export default function Teachers() {
     });
   };
 
-  const del = (t) => {
+  const del = (t: any) => {
     modal.confirm({
       title: `确认删除教师「${t.name}」？`,
       content: '会同时删除其登录账号。已有课程/课次/预约的教师不能删除，请改用「停用」。',
@@ -122,17 +122,17 @@ export default function Teachers() {
           await api.deleteTeacher(t.id);
           message.success('已删除');
           load();
-        } catch (e) {
+        } catch (e: any) {
           message.error(e.message || '删除失败');
         }
       },
     });
   };
 
-  const columns = [
+  const columns: any[] = [
     {
       title: '教师', key: 'name', width: 200,
-      render: (_, t) => (
+      render: (_: any, t: any) => (
         <Space>
           <Avatar src={t.avatar || undefined} size={36} style={{ background: '#c9a24b' }}>
             {String(t.name || '?').slice(0, 1)}
@@ -146,27 +146,27 @@ export default function Teachers() {
     },
     {
       title: '性别', dataIndex: 'gender', key: 'gender', width: 80,
-      render: (v) => (v ? <Tag color={genderColor[v] || 'default'}>{v}</Tag> : '-'),
+      render: (v: any) => (v ? <Tag color={genderColor[v] || 'default'}>{v}</Tag> : '-'),
     },
     {
       title: '登录账号', dataIndex: 'username', key: 'username', width: 140,
-      render: (v) => (v ? <Typography.Text code>{v}</Typography.Text> : <Typography.Text type="danger">未开通</Typography.Text>),
+      render: (v: any) => (v ? <Typography.Text code>{v}</Typography.Text> : <Typography.Text type="danger">未开通</Typography.Text>),
     },
-    { title: '手机', dataIndex: 'phone', key: 'phone', width: 130, render: (v) => v || '-' },
-    { title: '邮箱', dataIndex: 'email', key: 'email', width: 180, render: (v) => v || '-' },
+    { title: '手机', dataIndex: 'phone', key: 'phone', width: 130, render: (v: any) => v || '-' },
+    { title: '邮箱', dataIndex: 'email', key: 'email', width: 180, render: (v: any) => v || '-' },
     {
       title: '入职日期', dataIndex: 'joined_at', key: 'joined_at', width: 120,
-      render: (v) => (v ? String(v).slice(0, 10) : '-'),
+      render: (v: any) => (v ? String(v).slice(0, 10) : '-'),
     },
-    { title: '课程', dataIndex: 'course_count', key: 'course_count', width: 70, render: (v) => Number(v || 0) },
-    { title: '课次', dataIndex: 'lesson_count', key: 'lesson_count', width: 70, render: (v) => Number(v || 0) },
+    { title: '课程', dataIndex: 'course_count', key: 'course_count', width: 70, render: (v: any) => Number(v || 0) },
+    { title: '课次', dataIndex: 'lesson_count', key: 'lesson_count', width: 70, render: (v: any) => Number(v || 0) },
     {
       title: '状态', dataIndex: 'status', key: 'status', width: 90,
-      render: (v) => (v === 1 ? <Tag color="green">在职</Tag> : <Tag>停用</Tag>),
+      render: (v: any) => (v === 1 ? <Tag color="green">在职</Tag> : <Tag>停用</Tag>),
     },
     {
       title: '操作', key: 'op', width: 200, fixed: 'right',
-      render: (_, t) => (
+      render: (_: any, t: any) => (
         <Space size={4}>
           <Tooltip title="编辑资料 / 账号">
             <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(t)} />
@@ -201,7 +201,7 @@ export default function Teachers() {
               placeholder="搜索姓名 / 账号 / 手机"
               prefix={<SearchOutlined />}
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
+              onChange={(e: any) => setKeyword(e.target.value)}
               onPressEnter={() => load()}
               style={{ width: 280 }}
             />

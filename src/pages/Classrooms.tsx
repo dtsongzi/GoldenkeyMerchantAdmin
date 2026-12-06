@@ -3,20 +3,20 @@ import {
   Table, Button, Space, Tag, Modal, Form, Input, InputNumber, Switch, App as AntApp, Typography, Popconfirm,
 } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
-import { api } from '../api.js';
+import { api } from '../api.ts';
 
 export default function Classrooms() {
   const { message } = AntApp.useApp();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<any>(null);
   const [form] = Form.useForm();
 
   const load = async () => {
     setLoading(true);
     try { setRows(await api.classrooms()); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -27,7 +27,7 @@ export default function Classrooms() {
     form.setFieldsValue({ capacity: 1, status: 1, sort: 0 });
     setOpen(true);
   };
-  const openEdit = (r) => {
+  const openEdit = (r: any) => {
     setEditing(r);
     form.setFieldsValue({ name: r.name, capacity: r.capacity, status: r.status === 1, sort: r.sort });
     setOpen(true);
@@ -44,20 +44,20 @@ export default function Classrooms() {
       message.success(editing ? '教室已更新' : '教室已添加');
       setOpen(false);
       load();
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
   };
-  const remove = async (r) => {
+  const remove = async (r: any) => {
     try { await api.deleteClassroom(r.id); message.success(`已删除「${r.name}」`); load(); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
   };
 
-  const columns = [
-    { title: '教室 / 琴房', dataIndex: 'name', key: 'name', render: (v) => <b>{v}</b> },
-    { title: '容纳人数', dataIndex: 'capacity', key: 'capacity', width: 110, render: (v) => v ?? 1 },
-    { title: '排序', dataIndex: 'sort', key: 'sort', width: 90, render: (v) => v ?? 0 },
+  const columns: any[] = [
+    { title: '教室 / 琴房', dataIndex: 'name', key: 'name', render: (v: any) => <b>{v}</b> },
+    { title: '容纳人数', dataIndex: 'capacity', key: 'capacity', width: 110, render: (v: any) => v ?? 1 },
+    { title: '排序', dataIndex: 'sort', key: 'sort', width: 90, render: (v: any) => v ?? 0 },
     { title: '状态', dataIndex: 'status', key: 'status', width: 100,
-      render: (v) => <Tag color={v === 1 ? 'blue' : 'default'}>{v === 1 ? '启用' : '停用'}</Tag> },
-    { title: '操作', key: 'op', width: 150, render: (_, r) => (
+      render: (v: any) => <Tag color={v === 1 ? 'blue' : 'default'}>{v === 1 ? '启用' : '停用'}</Tag> },
+    { title: '操作', key: 'op', width: 150, render: (_: any, r: any) => (
       <Space size={4}>
         <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openEdit(r)}>编辑</Button>
         <Popconfirm title={`删除「${r.name}」？`} description="已有课程上的教室名称会保留，但不再可选" onConfirm={() => remove(r)} okText="删除" cancelText="取消">

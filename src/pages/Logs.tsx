@@ -5,17 +5,17 @@ import {
 } from 'antd';
 import { ReloadOutlined, DeleteOutlined, BugOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { api } from '../api.js';
+import { api } from '../api.ts';
 
 const { RangePicker } = DatePicker;
 const { Paragraph, Text } = Typography;
 
-const SOURCE = {
+const SOURCE: Record<string, { text: string; color: string }> = {
   miniprogram: { text: '小程序', color: 'blue' },
   admin: { text: '管理后台', color: 'gold' },
   server: { text: '服务端', color: 'red' },
 };
-const LEVEL = {
+const LEVEL: Record<string, { text: string; color: string }> = {
   error: { text: '错误', color: 'red' },
   warn: { text: '警告', color: 'orange' },
   info: { text: '提示', color: 'blue' },
@@ -23,17 +23,17 @@ const LEVEL = {
 
 export default function Logs() {
   const { message } = AntApp.useApp();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState({ today: {}, todayTotal: 0 });
+  const [stats, setStats] = useState<Record<string, any>>({ today: {}, todayTotal: 0 });
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [source, setSource] = useState('');
   const [level, setLevel] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [range, setRange] = useState(null);
-  const [detail, setDetail] = useState(null);
+  const [range, setRange] = useState<any>(null);
+  const [detail, setDetail] = useState<any>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -48,7 +48,7 @@ export default function Logs() {
       setRows(res.rows || []);
       setTotal(res.total || 0);
       setStats(res.stats || { today: {}, todayTotal: 0 });
-    } catch (e) {
+    } catch (e: any) {
       if (!quiet) message.error(e.message);
     } finally {
       if (!quiet) setLoading(false);
@@ -62,33 +62,33 @@ export default function Logs() {
     return () => clearInterval(timer);
   }, [autoRefresh, page, pageSize, source, level, keyword, range]);
 
-  const clear = async (before) => {
+  const clear = async (before: any) => {
     setClearing(true);
     try {
       const res = await api.clearErrorLogs(before);
       message.success(`已清理 ${res.deleted || 0} 条日志`);
       setPage(1);
       load();
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
     finally { setClearing(false); }
   };
 
-  const columns = [
+  const columns: any[] = [
     {
       title: '时间', dataIndex: 'created_at', width: 170,
-      render: (v) => <Text style={{ fontSize: 12 }}>{v ? dayjs(v).format('MM-DD HH:mm:ss') : '-'}</Text>,
+      render: (v: any) => <Text style={{ fontSize: 12 }}>{v ? dayjs(v).format('MM-DD HH:mm:ss') : '-'}</Text>,
     },
     {
       title: '来源', dataIndex: 'source', width: 100,
-      render: (v) => <Tag color={SOURCE[v]?.color || 'default'}>{SOURCE[v]?.text || v}</Tag>,
+      render: (v: any) => <Tag color={SOURCE[v]?.color || 'default'}>{SOURCE[v]?.text || v}</Tag>,
     },
     {
       title: '级别', dataIndex: 'level', width: 80,
-      render: (v) => <Tag color={LEVEL[v]?.color || 'default'}>{LEVEL[v]?.text || v}</Tag>,
+      render: (v: any) => <Tag color={LEVEL[v]?.color || 'default'}>{LEVEL[v]?.text || v}</Tag>,
     },
     {
       title: '错误信息', dataIndex: 'message', width: 320, ellipsis: true,
-      render: (v, r) => (
+      render: (v: any, r: any) => (
         <Tooltip title={v}>
           <Button type="link" style={{ padding: 0, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%' }} onClick={() => setDetail(r)}>
             {v || '-'}
@@ -96,10 +96,10 @@ export default function Logs() {
         </Tooltip>
       ),
     },
-    { title: '位置', dataIndex: 'url', width: 200, ellipsis: true, render: (v) => <Text type="secondary" ellipsis style={{ fontSize: 12, display: 'block' }}>{v || '-'}</Text> },
+    { title: '位置', dataIndex: 'url', width: 200, ellipsis: true, render: (v: any) => <Text type="secondary" ellipsis style={{ fontSize: 12, display: 'block' }}>{v || '-'}</Text> },
     {
       title: '操作', width: 80,
-      render: (_, r) => <Button type="link" size="small" onClick={() => setDetail(r)}>详情</Button>,
+      render: (_: any, r: any) => <Button type="link" size="small" onClick={() => setDetail(r)}>详情</Button>,
     },
   ];
 
@@ -119,7 +119,7 @@ export default function Logs() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
-        {cards.map((c) => (
+        {cards.map((c: any) => (
           <Card key={c.title} size="small" styles={{ body: { padding: '14px 18px' } }}>
             <div style={{ color: '#7a7167', fontSize: 13 }}>{c.title}</div>
             <div style={{ color: c.color, fontSize: 26, fontWeight: 700, lineHeight: '34px' }}>{c.value}</div>
@@ -131,21 +131,21 @@ export default function Logs() {
         <Space wrap style={{ marginBottom: 14 }}>
           <Select
             allowClear placeholder="全部来源" style={{ width: 170 }} value={source || undefined}
-            onChange={(v) => { setSource(v || ''); setPage(1); }}
+            onChange={(v: any) => { setSource(v || ''); setPage(1); }}
             options={[{ value: 'miniprogram', label: '小程序' }, { value: 'admin', label: '管理后台' }, { value: 'server', label: '服务端' }]}
           />
           <Select
             allowClear placeholder="全部级别" style={{ width: 150 }} value={level || undefined}
-            onChange={(v) => { setLevel(v || ''); setPage(1); }}
+            onChange={(v: any) => { setLevel(v || ''); setPage(1); }}
             options={[{ value: 'error', label: '错误' }, { value: 'warn', label: '警告' }, { value: 'info', label: '提示' }]}
           />
           <RangePicker
             value={range} format="YYYY-MM-DD" allowClear
-            onChange={(v) => { setRange(v); setPage(1); }}
+            onChange={(v: any) => { setRange(v); setPage(1); }}
           />
           <Input.Search
             allowClear placeholder="搜索错误信息 / 堆栈 / 地址" style={{ width: 320 }}
-            onSearch={(v) => { setKeyword(v || ''); setPage(1); }}
+            onSearch={(v: any) => { setKeyword(v || ''); setPage(1); }}
           />
           <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
           <Tooltip title="每 15 秒自动刷新一次">
@@ -169,8 +169,8 @@ export default function Logs() {
           rowKey="id" columns={columns} dataSource={rows} loading={loading} size="small"
           tableLayout="fixed" scroll={{ x: 1000 }}
           pagination={{
-            current: page, pageSize, total, showSizeChanger: true, showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => { setPage(p); setPageSize(ps); },
+            current: page, pageSize, total, showSizeChanger: true, showTotal: (t: any) => `共 ${t} 条`,
+            onChange: (p: any, ps: any) => { setPage(p); setPageSize(ps); },
           }}
         />
       </Card>

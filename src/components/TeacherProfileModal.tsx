@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { App as AntApp, Form, Input, Modal, Select, Typography } from 'antd';
-import { api } from '../api.js';
-import { AvatarPicker, PhotoPicker, parsePhotos } from './teacherImages.jsx';
+import { api } from '../api.ts';
+import { AvatarPicker, PhotoPicker, parsePhotos } from './teacherImages.tsx';
+import type { AnyRecord } from '../types.ts';
 
 /** 教师本人资料设置：侧边栏「金钥匙」右侧头像点击后弹出，与小程序共用 /teacher/profile */
-export default function TeacherProfileModal({ open, profile, onClose, onSaved }) {
+export default function TeacherProfileModal({ open, profile, onClose, onSaved }: {
+  open: boolean; profile?: AnyRecord | null; onClose?: () => void; onSaved?: () => void;
+}) {
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -42,7 +45,7 @@ export default function TeacherProfileModal({ open, profile, onClose, onSaved })
       message.success('个人资料已保存');
       onSaved?.();
       onClose?.();
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '保存失败');
     } finally {
       setSaving(false);
@@ -68,7 +71,7 @@ export default function TeacherProfileModal({ open, profile, onClose, onSaved })
           <Input maxLength={50} />
         </Form.Item>
         <Form.Item label="性别" name="gender">
-          <Select options={['女', '男', '保密'].map((x) => ({ value: x, label: x }))} />
+          <Select options={['女', '男', '保密'].map((x: any) => ({ value: x, label: x }))} />
         </Form.Item>
         <Form.Item label="职称" name="title">
           <Input maxLength={50} placeholder="钢琴教师" />

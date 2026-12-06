@@ -1,31 +1,36 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Layout, Menu, Button, Typography, Badge, Spin, Avatar, Tooltip } from 'antd';
 import { LogoutOutlined, DashboardOutlined, BookOutlined, TeamOutlined, CalendarOutlined, FileTextOutlined, AuditOutlined, IdcardOutlined, CheckCircleOutlined, ScheduleOutlined, HomeOutlined, BugOutlined, HddOutlined, NotificationOutlined } from '@ant-design/icons';
-import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Courses from './pages/Courses.jsx';
-import Students from './pages/Students.jsx';
-import Schedule from './pages/Schedule.jsx';
-import Records from './pages/Records.jsx';
-import Enrollments from './pages/Enrollments.jsx';
-import Teachers from './pages/Teachers.jsx';
-import Checkins from './pages/Checkins.jsx';
-import Semesters from './pages/Semesters.jsx';
-import Classrooms from './pages/Classrooms.jsx';
-import Logs from './pages/Logs.jsx';
-import Ops from './pages/Ops.jsx';
-import Push from './pages/Push.jsx';
-import TeacherProfileModal from './components/TeacherProfileModal.jsx';
-import { api, currentUser, trackEvent } from './api.js';
+import Login from './pages/Login.tsx';
+import Dashboard from './pages/Dashboard.tsx';
+import Courses from './pages/Courses.tsx';
+import Students from './pages/Students.tsx';
+import Schedule from './pages/Schedule.tsx';
+import Records from './pages/Records.tsx';
+import Enrollments from './pages/Enrollments.tsx';
+import Teachers from './pages/Teachers.tsx';
+import Checkins from './pages/Checkins.tsx';
+import Semesters from './pages/Semesters.tsx';
+import Classrooms from './pages/Classrooms.tsx';
+import Logs from './pages/Logs.tsx';
+import Ops from './pages/Ops.tsx';
+import Push from './pages/Push.tsx';
+import TeacherProfileModal from './components/TeacherProfileModal.tsx';
+import { api, currentUser, trackEvent } from './api.ts';
+import type { User } from './types.ts';
 
 const { Sider, Content } = Layout;
 
-function Shell({ user, onLogout, children }) {
+type MenuItem = { key: string; icon?: ReactNode; label: ReactNode; adminOnly?: boolean };
+
+function Shell({ user, onLogout, children }: {
+  user: User | null; onLogout: () => void; children: ReactNode;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [pending, setPending] = useState(0);
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState<any>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   // 教师资料只在侧边栏需要头像/姓名，管理员不请求教师专属接口
   const loadProfile = () => {
@@ -49,7 +54,7 @@ function Shell({ user, onLogout, children }) {
   }, [location.pathname]);
   // 页面浏览埋点：只记路径，管理员可在「运维监控 → 埋点事件」查看访问分布
   useEffect(() => { trackEvent('page_view', { path: location.pathname }); }, [location.pathname]);
-  const items = [
+  const items: MenuItem[] = [
     { key: '/dashboard', icon: <DashboardOutlined />, label: '数据概览' },
     { key: '/enrollments', icon: <AuditOutlined />, label: <span>报名 / 预约审核 {pending > 0 && <Badge count={pending} size="small" offset={[4, -2]} />}</span> },
     { key: '/teachers', icon: <IdcardOutlined />, label: '教师管理', adminOnly: true },
@@ -94,7 +99,7 @@ function Shell({ user, onLogout, children }) {
           theme="dark"
           mode="inline"
           selectedKeys={[location.pathname]}
-          items={items.filter((it) => !it.adminOnly || user?.role === 'admin').map(({ adminOnly, ...it }) => it)}
+          items={items.filter((it: any) => !it.adminOnly || user?.role === 'admin').map(({ adminOnly, ...it }) => it)}
           onClick={({ key }) => navigate(key)}
           style={{ background: 'transparent', borderRight: 0 }}
         />
@@ -127,7 +132,7 @@ export default function App() {
   const [token, setToken] = useState(localStorage.getItem('gk_token'));
   const [user, setUser] = useState(currentUser());
   const [authReady, setAuthReady] = useState(false);
-  const verifiedTokenRef = useRef(null);
+  const verifiedTokenRef = useRef<any>(null);
   const logout = () => {
     localStorage.removeItem('gk_token');
     localStorage.removeItem('gk_user');
@@ -142,18 +147,18 @@ export default function App() {
     if (verifiedTokenRef.current === token) { setAuthReady(true); return undefined; }
     verifiedTokenRef.current = token;
     let alive = true;
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const verify = async () => {
       try {
         const me = await Promise.race([
           api.me(),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('身份校验超时')), 8000); }),
+          new Promise((_: any, reject: any) => { timer = setTimeout(() => reject(new Error('身份校验超时')), 8000); }),
         ]);
         if (!alive || !me || !me.role) return;
         const next = { role: me.role, username: me.username, teacherId: me.teacherId ?? undefined };
         localStorage.setItem('gk_user', JSON.stringify(next));
         setUser(next);
-      } catch (e) {
+      } catch (e: any) {
         if (!alive) return;
         const msg = String(e?.message || '');
         if (e?.status === 401 || e?.status === 403
@@ -177,7 +182,7 @@ export default function App() {
   if (!token) {
     return (
       <Login
-        onLogin={(data) => {
+        onLogin={(data: any) => {
           const next = { role: data.role, username: data.username, teacherId: data.teacherId };
           localStorage.setItem('gk_token', data.token);
           localStorage.setItem('gk_user', JSON.stringify(next));

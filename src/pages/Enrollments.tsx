@@ -7,7 +7,8 @@ import {
 import {
   CheckOutlined, CloseOutlined, UserOutlined, AuditOutlined,
 } from '@ant-design/icons';
-import { api, currentUser } from '../api.js';
+import { api, currentUser } from '../api.ts';
+import type { User } from '../types.ts';
 
 const { Title, Text } = Typography;
 
@@ -24,7 +25,7 @@ const BOOKING_STATUS_META = {
   3: { text: '已拒绝', color: 'red' },
 };
 
-function StatusTag({ s, meta }) {
+function StatusTag({ s, meta }: { s: any; meta: Record<string, any> }) {
   const m = meta[s] || { text: '未知', color: 'default' };
   return <Tag color={m.color}>{m.text}</Tag>;
 }
@@ -43,7 +44,7 @@ const BOOKING_TABS = [
   { key: '3', label: '已拒绝' },
 ];
 
-function statBox(title, value, color) {
+function statBox(title: any, value: any, color: any) {
   return (
     <Col span={6} key={title}>
       <Card size="small" styles={{ body: { padding: '14px 18px' } }}>
@@ -57,10 +58,10 @@ function statBox(title, value, color) {
 function EnrollmentPanel() {
   const { message } = AntApp.useApp();
   const [tab, setTab] = useState('0');
-  const [list, setList] = useState([]);
+  const [list, setList] = useState<any[]>([]);
   const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, rejected: 0, canceled: 0 });
   const [loading, setLoading] = useState(false);
-  const [review, setReview] = useState(null); // { record, action }
+  const [review, setReview] = useState<any>(null); // { record, action }
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -72,15 +73,15 @@ function EnrollmentPanel() {
     setLoading(true);
     const params = tab === 'all' ? {} : { status: tab };
     api.enrollments(params)
-      .then((rows) => setList(Array.isArray(rows) ? rows : []))
-      .catch((e) => message.error(e.message || '报名列表加载失败'))
+      .then((rows: any) => setList(Array.isArray(rows) ? rows : []))
+      .catch((e: any) => message.error(e.message || '报名列表加载失败'))
       .finally(() => setLoading(false));
   }, [tab, message]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadStats(); }, [loadStats]);
 
-  const openReview = (record, action) => { setReview({ record, action }); setNote(''); };
+  const openReview = (record: any, action: any) => { setReview({ record, action }); setNote(''); };
 
   const submit = async () => {
     if (!review) return;
@@ -92,17 +93,17 @@ function EnrollmentPanel() {
       load();
       loadStats();
       window.dispatchEvent(new Event('gk:enroll-reviewed'));
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '审核失败');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const columns = [
+  const columns: any[] = [
     {
       title: '报名学员', key: 'member', width: 190,
-      render: (_, r) => (
+      render: (_: any, r: any) => (
         <Space>
           <Avatar size={34} icon={<UserOutlined />} src={r.member_avatar || undefined} />
           <span>
@@ -114,7 +115,7 @@ function EnrollmentPanel() {
     },
     {
       title: '报名课程', key: 'course', width: 220,
-      render: (_, r) => (
+      render: (_: any, r: any) => (
         <span>
           <div style={{ fontWeight: 600 }}>{r.course_title}</div>
           <Text type="secondary" style={{ fontSize: 12 }}>
@@ -123,16 +124,16 @@ function EnrollmentPanel() {
         </span>
       ),
     },
-    { title: '授课教师', dataIndex: 'teacher_name', width: 110, render: (v) => v || '待定' },
+    { title: '授课教师', dataIndex: 'teacher_name', width: 110, render: (v: any) => v || '待定' },
     { title: '提交时间', dataIndex: 'created_text', width: 145 },
     {
       title: '学员留言', dataIndex: 'remark', width: 170,
-      render: (v) => <Text type="secondary" style={{ fontSize: 12 }}>{v || '—'}</Text>,
+      render: (v: any) => <Text type="secondary" style={{ fontSize: 12 }}>{v || '—'}</Text>,
     },
-    { title: '状态', dataIndex: 'status', width: 95, render: (s) => <StatusTag s={s} meta={ENROLL_STATUS_META} /> },
+    { title: '状态', dataIndex: 'status', width: 95, render: (s: any) => <StatusTag s={s} meta={ENROLL_STATUS_META} /> },
     {
       title: '审核信息', key: 'reviewInfo', width: 190,
-      render: (_, r) => r.reviewed_at ? (
+      render: (_: any, r: any) => r.reviewed_at ? (
         <span>
           <div style={{ fontSize: 12 }}>
             {r.reviewed_by_role === 'admin' ? '管理员' : r.reviewed_by_role === 'system' ? '系统回填' : '教师'} · {r.reviewed_text}
@@ -143,7 +144,7 @@ function EnrollmentPanel() {
     },
     {
       title: '操作', key: 'action', width: 175, fixed: 'right',
-      render: (_, r) => r.status === 3 ? (
+      render: (_: any, r: any) => r.status === 3 ? (
         <Text type="secondary" style={{ fontSize: 12 }}>学员已撤销</Text>
       ) : (
         <Space size={4}>
@@ -185,7 +186,7 @@ function EnrollmentPanel() {
           columns={columns}
           dataSource={list}
           scroll={{ x: 1250 }}
-          pagination={{ pageSize: 10, showSizeChanger: false, showTotal: (n) => `共 ${n} 条` }}
+          pagination={{ pageSize: 10, showSizeChanger: false, showTotal: (n: any) => `共 ${n} 条` }}
           locale={{ emptyText: tab === '0' ? '暂无待审核报名 🎉' : '暂无记录' }}
         />
       </Card>
@@ -216,7 +217,7 @@ function EnrollmentPanel() {
               // Antd 默认把计数绝对定位在文本框下方，Modal 里会溢出压住底部按钮；改回文档流
               styles={{ count: { position: 'static', bottom: 'auto', textAlign: 'right', marginTop: 4 } }}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e: any) => setNote(e.target.value)}
               placeholder={review.action === 'approve' ? '例如：欢迎加入，记得按时来上课' : '例如：该班名额已满，可改报其它课程'}
             />
           </>
@@ -230,10 +231,10 @@ function EnrollmentPanel() {
 function BookingPanel() {
   const { message } = AntApp.useApp();
   const [tab, setTab] = useState('1');
-  const [list, setList] = useState([]);
+  const [list, setList] = useState<any[]>([]);
   const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, rejected: 0 });
   const [loading, setLoading] = useState(false);
-  const [review, setReview] = useState(null); // { record, action }
+  const [review, setReview] = useState<any>(null); // { record, action }
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -245,15 +246,15 @@ function BookingPanel() {
     setLoading(true);
     const params = tab === 'all' ? {} : { status: tab };
     api.bookings(params)
-      .then((rows) => setList(Array.isArray(rows) ? rows : []))
-      .catch((e) => message.error(e.message || '预约列表加载失败'))
+      .then((rows: any) => setList(Array.isArray(rows) ? rows : []))
+      .catch((e: any) => message.error(e.message || '预约列表加载失败'))
       .finally(() => setLoading(false));
   }, [tab, message]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadStats(); }, [loadStats]);
 
-  const openReview = (record, action) => { setReview({ record, action }); setNote(''); };
+  const openReview = (record: any, action: any) => { setReview({ record, action }); setNote(''); };
 
   const submit = async () => {
     if (!review) return;
@@ -267,17 +268,17 @@ function BookingPanel() {
       load();
       loadStats();
       window.dispatchEvent(new Event('gk:enroll-reviewed'));
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '审核失败');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const columns = [
+  const columns: any[] = [
     {
       title: '预约学员', key: 'member', width: 190,
-      render: (_, r) => (
+      render: (_: any, r: any) => (
         <Space>
           <Avatar size={34} icon={<UserOutlined />} src={r.member_avatar || undefined} />
           <span>
@@ -289,30 +290,30 @@ function BookingPanel() {
     },
     {
       title: '预约课程', key: 'course', width: 200,
-      render: (_, r) => <div style={{ fontWeight: 600 }}>{r.course_title || '课程'}</div>,
+      render: (_: any, r: any) => <div style={{ fontWeight: 600 }}>{r.course_title || '课程'}</div>,
     },
     {
       title: '上课时间', key: 'time', width: 170,
-      render: (_, r) => (
+      render: (_: any, r: any) => (
         <span>
           <div>{r.slot_date}</div>
           <Text type="secondary" style={{ fontSize: 12 }}>{r.startText} – {r.endText}</Text>
         </span>
       ),
     },
-    { title: '授课教师', dataIndex: 'teacher_name', width: 105, render: (v) => v || '待定' },
-    { title: '教室', dataIndex: 'classroom_name', width: 100, render: (v) => v || '—' },
+    { title: '授课教师', dataIndex: 'teacher_name', width: 105, render: (v: any) => v || '待定' },
+    { title: '教室', dataIndex: 'classroom_name', width: 100, render: (v: any) => v || '—' },
     { title: '申请时间', dataIndex: 'requested_text', width: 145 },
-    { title: '状态', dataIndex: 'status', width: 95, render: (s) => <StatusTag s={s} meta={BOOKING_STATUS_META} /> },
+    { title: '状态', dataIndex: 'status', width: 95, render: (s: any) => <StatusTag s={s} meta={BOOKING_STATUS_META} /> },
     {
       title: '审核时间', key: 'reviewInfo', width: 145,
-      render: (_, r) => r.approved_text
+      render: (_: any, r: any) => r.approved_text
         ? <Text style={{ fontSize: 12 }}>{r.approved_text}</Text>
         : <Text type="secondary" style={{ fontSize: 12 }}>尚未审核</Text>,
     },
     {
       title: '操作', key: 'action', width: 175, fixed: 'right',
-      render: (_, r) => r.status !== 1 ? (
+      render: (_: any, r: any) => r.status !== 1 ? (
         <Text type="secondary" style={{ fontSize: 12 }}>已处理</Text>
       ) : (
         <Space size={4}>
@@ -341,13 +342,13 @@ function BookingPanel() {
         />
         <Table
           // 同一课次可能有多个学员，主键必须是 课次+学员
-          rowKey={(r) => `${r.id}-${r.member_id}`}
+          rowKey={(r: any) => `${r.id}-${r.member_id}`}
           size="middle"
           loading={loading}
           columns={columns}
           dataSource={list}
           scroll={{ x: 1360 }}
-          pagination={{ pageSize: 10, showSizeChanger: false, showTotal: (n) => `共 ${n} 条` }}
+          pagination={{ pageSize: 10, showSizeChanger: false, showTotal: (n: any) => `共 ${n} 条` }}
           locale={{ emptyText: tab === '1' ? '暂无待审核预约 🎉' : '暂无记录' }}
         />
       </Card>
@@ -379,7 +380,7 @@ function BookingPanel() {
               // 同上：计数不绝对定位，避免压住 Modal 底部按钮
               styles={{ count: { position: 'static', bottom: 'auto', textAlign: 'right', marginTop: 4 } }}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e: any) => setNote(e.target.value)}
               placeholder={review.action === 'approve' ? '例如：已安排好，请准时到课' : '例如：该时段已排满，请另选时间'}
             />
           </>
@@ -390,14 +391,14 @@ function BookingPanel() {
 }
 
 // ---------------- 页面入口 ----------------
-export default function Enrollments({ user }) {
+export default function Enrollments({ user }: { user?: User | null }) {
   // fail-closed：取不到角色时按最小权限 teacher 处理
   const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
   const [params, setParams] = useSearchParams();
   const [section, setSection] = useState(params.get('section') === 'booking' ? 'booking' : 'enroll');
 
-  const changeSection = (v) => {
+  const changeSection = (v: any) => {
     setSection(v);
     setParams(v === 'booking' ? { section: 'booking' } : {}, { replace: true });
   };

@@ -4,23 +4,23 @@ import {
   Modal, Tabs,
 } from 'antd';
 import { SendOutlined, ReloadOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons';
-import { api, currentUser } from '../api.js';
+import { api, currentUser } from '../api.ts';
 
 const { Text, Paragraph } = Typography;
 
 export default function Push() {
   const { message, modal } = AntApp.useApp();
-  const [templates, setTemplates] = useState([]);
-  const [students, setStudents] = useState([]);
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
   const [templateKey, setTemplateKey] = useState('checkin');
-  const [fieldValues, setFieldValues] = useState({});
-  const [selected, setSelected] = useState([]);
+  const [fieldValues, setFieldValues] = useState<any>({});
+  const [selected, setSelected] = useState<any[]>([]);
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<any>(null);
   const [configOpen, setConfigOpen] = useState(false);
-  const [configDraft, setConfigDraft] = useState({});
+  const [configDraft, setConfigDraft] = useState<any>({});
   const isAdmin = currentUser()?.role === 'admin';
 
   const load = async () => {
@@ -36,56 +36,56 @@ export default function Push() {
   };
   useEffect(() => { load(); }, []);
 
-  const current = templates.find((t) => t.key === templateKey);
+  const current = templates.find((t: any) => t.key === templateKey);
   const fields = current?.fields || [];
-  const fieldSignature = fields.map((f) => `${f.name}:${f.code}`).join('|');
+  const fieldSignature = fields.map((f: any) => `${f.name}:${f.code}`).join('|');
 
   // 切换模板时清空输入，避免把上一模板的值误带到新占位。
   useEffect(() => {
-    setFieldValues(Object.fromEntries(fields.map((f) => [f.name, ''])));
+    setFieldValues(Object.fromEntries(fields.map((f: any) => [f.name, ''])));
   }, [templateKey, fieldSignature]);
 
-  const title = String(fieldValues.course || fields.map((f) => fieldValues[f.name]).find(Boolean) || '').trim();
+  const title = String(fieldValues.course || fields.map((f: any) => fieldValues[f.name]).find(Boolean) || '').trim();
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return students;
-    return students.filter((s) => [s.name, s.phone, s.username]
-      .some((v) => String(v || '').toLowerCase().includes(kw)));
+    return students.filter((s: any) => [s.name, s.phone, s.username]
+      .some((v: any) => String(v || '').toLowerCase().includes(kw)));
   }, [students, keyword]);
 
-  const columns = [
+  const columns: any[] = [
     {
       title: '选择', width: 60,
-      render: (_, s) => (
+      render: (_: any, s: any) => (
         <Checkbox
           checked={selected.includes(s.id)}
-          onChange={(e) => setSelected((prev) => (e.target.checked
-            ? [...prev, s.id] : prev.filter((id) => id !== s.id)))}
+          onChange={(e: any) => setSelected((prev: any) => (e.target.checked
+            ? [...prev, s.id] : prev.filter((id: any) => id !== s.id)))}
         />
       ),
     },
     { title: '姓名', dataIndex: 'name', width: 120 },
-    { title: '手机号', dataIndex: 'phone', width: 140, render: (v) => v || '—' },
+    { title: '手机号', dataIndex: 'phone', width: 140, render: (v: any) => v || '—' },
     {
       title: '微信通知', dataIndex: 'has_openid', width: 110,
-      render: (v) => (v ? <Tag color="green">可接收</Tag> : <Tag>仅站内</Tag>),
+      render: (v: any) => (v ? <Tag color="green">可接收</Tag> : <Tag>仅站内</Tag>),
     },
   ];
 
   const openConfig = () => {
-    const draft = {};
-    templates.forEach((t) => {
+    const draft: Record<string, any> = {};
+    templates.forEach((t: any) => {
       draft[t.key] = {
         templateId: t.templateId || '',
-        fields: Object.fromEntries((t.configFields || []).map((f) => [f.name, f.code || ''])),
+        fields: Object.fromEntries((t.configFields || []).map((f: any) => [f.name, f.code || ''])),
       };
     });
     setConfigDraft(draft);
     setConfigOpen(true);
   };
 
-  const setConfigValue = (key, name, value) => {
-    setConfigDraft((prev) => ({
+  const setConfigValue = (key: any, name: any, value: any) => {
+    setConfigDraft((prev: any) => ({
       ...prev,
       [key]: {
         ...(prev[key] || { templateId: '', fields: {} }),
@@ -102,7 +102,7 @@ export default function Push() {
       message.success('模板配置已保存，立即生效');
       setConfigOpen(false);
       await load();
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message || '保存失败');
     }
   };
@@ -110,7 +110,7 @@ export default function Push() {
   const submit = () => {
     if (!selected.length) { message.warning('请先选择学员'); return; }
     if (!fields.length) { message.warning('模板字段未加载，请刷新后重试'); return; }
-    const payload = {};
+    const payload: Record<string, any> = {};
     for (const f of fields) {
       const v = String(fieldValues[f.name] || '').trim();
       if (!v) { message.warning(`请填写${f.label}`); return; }
@@ -129,8 +129,8 @@ export default function Push() {
           const r = await api.sendPush({ memberIds: selected, templateKey, fields: payload });
           setResult(r);
           message.success(`已发送 ${r.total} 名学员${r.wxSent ? `，微信送达 ${r.wxSent} 人` : ''}`);
-          setFieldValues(Object.fromEntries(fields.map((f) => [f.name, ''])));
-        } catch (e) {
+          setFieldValues(Object.fromEntries(fields.map((f: any) => [f.name, ''])));
+        } catch (e: any) {
           message.error(e.message || '发送失败');
         } finally {
           setSending(false);
@@ -167,13 +167,13 @@ export default function Push() {
                 <Text type="secondary" style={{ fontSize: 12 }}>通知模板</Text>
                 <Select
                   value={templateKey} onChange={setTemplateKey} style={{ width: '100%', marginTop: 4 }}
-                  options={templates.map((t) => ({
+                  options={templates.map((t: any) => ({
                     value: t.key, label: `${t.label}${t.configured ? '' : '（未配置）'}`,
                   }))}
                 />
               </div>
 
-              {fields.length ? fields.map((f) => (
+              {fields.length ? fields.map((f: any) => (
                 <div key={f.name}>
                   <Space size={6} wrap style={{ marginBottom: 4 }}>
                     <Text type="secondary" style={{ fontSize: 12 }}>{f.label}</Text>
@@ -185,7 +185,7 @@ export default function Push() {
                   {f.name === 'detail' ? (
                     <Input.TextArea
                       value={fieldValues[f.name] || ''}
-                      onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      onChange={(e: any) => setFieldValues((prev: any) => ({ ...prev, [f.name]: e.target.value }))}
                       rows={2}
                       maxLength={f.maxLength || undefined}
                       showCount={!!f.maxLength}
@@ -194,7 +194,7 @@ export default function Push() {
                   ) : (
                     <Input
                       value={fieldValues[f.name] || ''}
-                      onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      onChange={(e: any) => setFieldValues((prev: any) => ({ ...prev, [f.name]: e.target.value }))}
                       maxLength={f.maxLength || undefined}
                       showCount={!!f.maxLength}
                       placeholder={`请输入${f.label}，将显示在微信「${f.code}」位置`}
@@ -235,10 +235,10 @@ export default function Push() {
             extra={<Space>
               <Input
                 allowClear prefix={<SearchOutlined />} placeholder="搜索姓名/手机号" value={keyword}
-                onChange={(e) => setKeyword(e.target.value)} style={{ width: 200 }}
+                onChange={(e: any) => setKeyword(e.target.value)} style={{ width: 200 }}
               />
               <Button icon={<ReloadOutlined />} onClick={load} loading={loading} />
-              <Button onClick={() => setSelected(filtered.map((s) => s.id))}>全选当前</Button>
+              <Button onClick={() => setSelected(filtered.map((s: any) => s.id))}>全选当前</Button>
               <Button onClick={() => setSelected([])}>清空</Button>
             </Space>}
           >
@@ -264,7 +264,7 @@ export default function Push() {
           这里保存的值优先于 GitHub Secrets，保存后立即生效，不需要重新部署。模板 ID 在小程序后台「订阅消息 → 我的模板」中复制；占位键须与模板字段一致。
         </Paragraph>
         <Tabs
-          items={templates.map((t) => ({
+          items={templates.map((t: any) => ({
             key: t.key,
             label: t.label,
             children: (
@@ -273,16 +273,16 @@ export default function Push() {
                   <Text type="secondary" style={{ fontSize: 12 }}>模板 ID</Text>
                   <Input
                     value={configDraft[t.key]?.templateId || ''}
-                    onChange={(e) => setConfigValue(t.key, 'templateId', e.target.value)}
+                    onChange={(e: any) => setConfigValue(t.key, 'templateId', e.target.value)}
                     placeholder="例如：G1zqbS90A2EXxOjEuxV89j_N5QjijASCsDypAodFXrw"
                   />
                 </div>
-                {(t.configFields || []).map((f) => (
+                {(t.configFields || []).map((f: any) => (
                   <div key={f.name}>
                     <Text type="secondary" style={{ fontSize: 12 }}>{f.label}（{f.name}）</Text>
                     <Input
                       value={configDraft[t.key]?.fields?.[f.name] || ''}
-                      onChange={(e) => setConfigValue(t.key, f.name, e.target.value)}
+                      onChange={(e: any) => setConfigValue(t.key, f.name, e.target.value)}
                       placeholder={`请输入模板占位键，例如 ${f.type === 'time' ? 'time19' : 'thing5'}`}
                     />
                   </div>

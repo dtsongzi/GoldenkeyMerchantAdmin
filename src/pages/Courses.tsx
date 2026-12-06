@@ -4,8 +4,9 @@ import {
   Upload, Image as AntImage,
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import { api, currentUser } from '../api.js';
-import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.jsx';
+import { api, currentUser } from '../api.ts';
+import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.tsx';
+import type { User } from '../types.ts';
 
 const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0, teacher_id: undefined, status: 1, sort: 0 };
 const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0 };
@@ -15,32 +16,32 @@ const VALID_MONTH_OPTIONS = [
   { value: 0, label: '不限' }, { value: 3, label: '3 个月' },
   { value: 6, label: '半年' }, { value: 12, label: '一年' }, { value: 24, label: '两年' },
 ];
-const remainingText = (v, unlimited) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
+const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
 // 课次数 / 时长统一校验为非负，避免手动输入负数或小数
-const nonNegativeInt = (label) => ({ validator: (_, v) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
-const nonNegativeNumber = (label) => ({ validator: (_, v) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
+const nonNegativeInt = (label: any) => ({ validator: (_: any, v: any) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
+const nonNegativeNumber = (label: any) => ({ validator: (_: any, v: any) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
 // 课程总时长 = 单次时长 × 默认总课次数 ÷ 60（小时），与后端计算口径一致
-const calcCourseHours = (durationMin, lessons) =>
+const calcCourseHours = (durationMin: any, lessons: any) =>
   Math.round((Number(durationMin) > 0 ? Number(durationMin) : 60) * (Number(lessons) || 0) / 60 * 100) / 100;
-const pickFormValues = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
+const pickFormValues = (o: any) => Object.fromEntries(Object.entries(o).filter(([k]) => FORM_KEYS.includes(k)));
 
-function StatusTag({ s }) {
+function StatusTag({ s }: { s: any }) {
   if (s === 1) return <Tag color="green">上架</Tag>;
   if (s === 0) return <Tag>下架</Tag>;
   if (s === 2) return <Tag color="gold">待审核</Tag>;
   return <Tag>{s}</Tag>;
 }
 
-function CoverPicker({ value, onChange }) {
+function CoverPicker({ value, onChange }: { value?: string; onChange?: (value: string) => void }) {
   const { message } = AntApp.useApp();
   const [busy, setBusy] = useState(false);
-  const beforeUpload = (file) => {
+  const beforeUpload = (file: any) => {
     if (!file.type || file.type.indexOf('image/') !== 0) { message.error('只能上传图片'); return Upload.LIST_IGNORE; }
     if (file.size > 8 * 1024 * 1024) { message.error('图片请小于 8MB'); return Upload.LIST_IGNORE; }
     setBusy(true);
     compressToDataUrl(file)
-      .then((dataUrl) => onChange(dataUrl))
-      .catch((e) => message.error(e.message || '处理图片失败'))
+      .then((dataUrl: any) => onChange?.(dataUrl))
+      .catch((e: any) => message.error(e.message || '处理图片失败'))
       .finally(() => setBusy(false));
     return Upload.LIST_IGNORE;
   };
@@ -51,7 +52,7 @@ function CoverPicker({ value, onChange }) {
           <AntImage src={value} width={120} height={90} style={{ objectFit: 'cover', borderRadius: 8 }} />
           <Button size="small" danger type="primary"
             style={{ position: 'absolute', top: 2, right: 2, padding: '0 6px', lineHeight: '18px' }}
-            onClick={() => onChange('')}>×</Button>
+            onClick={() => onChange?.('')}>×</Button>
         </div>
       ) : (
         <Upload accept="image/*" listType="picture-card" showUploadList={false}
@@ -64,24 +65,24 @@ function CoverPicker({ value, onChange }) {
   );
 }
 
-export default function Courses({ user }) {
+export default function Courses({ user }: { user?: User | null }) {
   const { message, modal } = AntApp.useApp();
   // fail-closed：取不到角色时按最小权限 teacher 处理
   const role = user?.role || currentUser()?.role || 'teacher';
   const isAdmin = role === 'admin';
-  const [list, setList] = useState([]);
-  const [teachers, setTeachers] = useState([]);
-  const [expanded, setExpanded] = useState(null);
-  const [detail, setDetail] = useState({});
-  const [editing, setEditing] = useState(null);
+  const [list, setList] = useState<any[]>([]);
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [expanded, setExpanded] = useState<any>(null);
+  const [detail, setDetail] = useState<any>({});
+  const [editing, setEditing] = useState<any>(null);
   const [form] = Form.useForm();
   const watchedDuration = Form.useWatch('duration_min', form);
   const watchedLessons = Form.useWatch('total_lessons', form);
   const totalHours = calcCourseHours(watchedDuration, watchedLessons);
   const [saving, setSaving] = useState(false);
-  const [actingId, setActingId] = useState(null);
+  const [actingId, setActingId] = useState<any>(null);
   // 在读学员课次设置
-  const [lessonEdit, setLessonEdit] = useState(null);
+  const [lessonEdit, setLessonEdit] = useState<any>(null);
   const [lessonForm] = Form.useForm();
   const [lessonSaving, setLessonSaving] = useState(false);
 
@@ -96,23 +97,23 @@ export default function Courses({ user }) {
     else form.resetFields();
   }, [editing, form]);
 
-  const toggle = async (expanded, record) => {
+  const toggle = async (expanded: any, record: any) => {
     const id = expanded ? record.id : null;
     setExpanded(id);
     if (id && !detail[id]) {
       const fn = isAdmin ? api.courseDetail(id) : api.teacherCourseDetail(id);
-      fn.then((d) => setDetail((prev) => ({ ...prev, [id]: d }))).catch(() => {});
+      fn.then((d: any) => setDetail((prev: any) => ({ ...prev, [id]: d }))).catch(() => {});
     }
   };
 
   const openNew = () => setEditing({ id: null, values: isAdmin ? { ...emptyAdmin } : { ...emptyApply } });
-  const openEdit = (c) => setEditing({ id: c.id, values: { ...c, teacher_id: c.teacher_id || undefined } });
+  const openEdit = (c: any) => setEditing({ id: c.id, values: { ...c, teacher_id: c.teacher_id || undefined } });
 
   const save = async () => {
     const values = await form.validateFields();
     // 表单校验之外再做一次提交前兜底，防止负数课次数写库
     const nums = [values.total_lessons, values.duration_min, values.sort];
-    if (nums.some((n) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
+    if (nums.some((n: any) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
       message.warning('课次数、时长和排序均不能为负数');
       return;
     }
@@ -142,11 +143,11 @@ export default function Courses({ user }) {
       }
       message.success('已保存');
       setEditing(null); load();
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
     finally { setSaving(false); }
   };
 
-  const del = (id) => {
+  const del = (id: any) => {
     modal.confirm({
       title: '确认删除该课程？', okText: '删除', cancelText: '取消', okButtonProps: { danger: true },
       onOk: async () => {
@@ -156,7 +157,7 @@ export default function Courses({ user }) {
       },
     });
   };
-  const review = async (id, action) => {
+  const review = async (id: any, action: any) => {
     setActingId(id);
     try {
       await api.reviewCourse(id, action);
@@ -165,7 +166,7 @@ export default function Courses({ user }) {
     } finally { setActingId(null); }
   };
 
-  const openLessonEdit = (courseId, s) => {
+  const openLessonEdit = (courseId: any, s: any) => {
     setLessonEdit({ courseId, record: s });
     lessonForm.setFieldsValue({
       total_lessons: Number(s.total_lessons || 0),
@@ -185,23 +186,23 @@ export default function Courses({ user }) {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
         total_lessons: total, used_lessons: used,
       });
-      setDetail((prev) => ({
+      setDetail((prev: any) => ({
         ...prev,
         [lessonEdit.courseId]: {
           ...prev[lessonEdit.courseId],
-          students: (prev[lessonEdit.courseId]?.students || []).map((s) =>
+          students: (prev[lessonEdit.courseId]?.students || []).map((s: any) =>
             s.id === lessonEdit.record.id ? { ...s, ...updated } : s),
         },
       }));
       message.success('课次数已更新');
       setLessonEdit(null);
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
     finally { setLessonSaving(false); }
   };
 
-  const columns = [
+  const columns: any[] = [
     {
-      title: '课程', key: 'course', render: (_, c) => (
+      title: '课程', key: 'course', render: (_: any, c: any) => (
         <Space size={8}>
           {c.cover_image
             ? <AntImage src={c.cover_image} width={48} height={36} style={{ objectFit: 'cover', borderRadius: 4 }} />
@@ -214,15 +215,15 @@ export default function Courses({ user }) {
       ),
     },
     { title: '分类', dataIndex: 'category', key: 'category' },
-    { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v) => v || '-' },
-    { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v) => `${v} 分钟` },
-    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v, c) => remainingText(v, c.unlimited_lessons) },
-    { title: '有效期', dataIndex: 'valid_months', key: 'valid_months', render: (v) => VALID_MONTH_OPTIONS.find((o) => o.value === Number(v || 0))?.label || '不限' },
-    { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v) => Number(v || 0) },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (s) => <StatusTag s={s} /> },
+    { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v: any) => v || '-' },
+    { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v: any) => `${v} 分钟` },
+    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, c: any) => remainingText(v, c.unlimited_lessons) },
+    { title: '有效期', dataIndex: 'valid_months', key: 'valid_months', render: (v: any) => VALID_MONTH_OPTIONS.find((o: any) => o.value === Number(v || 0))?.label || '不限' },
+    { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v: any) => Number(v || 0) },
+    { title: '状态', dataIndex: 'status', key: 'status', render: (s: any) => <StatusTag s={s} /> },
     {
-      title: '操作', key: 'action', render: (_, c) => (
-        <Space size={4} wrap onClick={(e) => e.stopPropagation()}>
+      title: '操作', key: 'action', render: (_: any, c: any) => (
+        <Space size={4} wrap onClick={(e: any) => e.stopPropagation()}>
           <Button size="small" onClick={() => openEdit(c)}>编辑</Button>
           {isAdmin && <>
             <Button size="small" danger loading={actingId === c.id} onClick={() => del(c.id)}>删除</Button>
@@ -236,21 +237,21 @@ export default function Courses({ user }) {
     },
   ];
 
-  const expandedRowRender = (record) => {
+  const expandedRowRender = (record: any) => {
     const d = detail[record.id];
     if (!d) return <Typography.Text type="secondary">加载中…</Typography.Text>;
     const studentCols = [
       { title: '学员', dataIndex: 'name' },
-      { title: '手机号', dataIndex: 'phone', render: (v) => v || '-' },
-      { title: '排课课次', dataIndex: 'bookings', render: (v) => Number(v || 0) },
-      { title: '总课次', dataIndex: 'total_lessons', render: (v) => Number(v || 0) },
-      { title: '已上课次', dataIndex: 'used_lessons', render: (v) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v, s) => <b style={{ color: '#a8843a' }}>{remainingText(v, s.unlimited_lessons)}</b> },
-      { title: '有效期至', dataIndex: 'valid_until', render: (v) => v || '不限' },
+      { title: '手机号', dataIndex: 'phone', render: (v: any) => v || '-' },
+      { title: '排课课次', dataIndex: 'bookings', render: (v: any) => Number(v || 0) },
+      { title: '总课次', dataIndex: 'total_lessons', render: (v: any) => Number(v || 0) },
+      { title: '已上课次', dataIndex: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
+      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v: any, s: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, s.unlimited_lessons)}</b> },
+      { title: '有效期至', dataIndex: 'valid_until', render: (v: any) => v || '不限' },
       {
         title: '操作', key: 'lesson_op',
-        render: (_, s) => (
-          <Button size="small" type="link" onClick={(e) => { e.stopPropagation(); openLessonEdit(record.id, s); }}>
+        render: (_: any, s: any) => (
+          <Button size="small" type="link" onClick={(e: any) => { e.stopPropagation(); openLessonEdit(record.id, s); }}>
             设置课次
           </Button>
         ),
@@ -266,7 +267,7 @@ export default function Courses({ user }) {
           <div className="detail-sec">
             <b>课程照片（{parsePhotos(d.course?.photos).length}）</b>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-              {parsePhotos(d.course?.photos).map((src, i) => (
+              {parsePhotos(d.course?.photos).map((src: any, i: any) => (
                 <AntImage key={i} src={src} width={96} height={72} style={{ objectFit: 'cover', borderRadius: 6 }} />
               ))}
             </div>
@@ -329,7 +330,7 @@ export default function Courses({ user }) {
           </Form.Item>
           {isAdmin && (
             <Form.Item label="授课教师" name="teacher_id">
-              <Select allowClear placeholder="未指定" options={teachers.map((t) => ({ value: t.id, label: t.name }))} />
+              <Select allowClear placeholder="未指定" options={teachers.map((t: any) => ({ value: t.id, label: t.name }))} />
             </Form.Item>
           )}
           <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }, nonNegativeNumber('时长')]}>

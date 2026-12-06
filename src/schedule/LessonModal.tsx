@@ -3,14 +3,28 @@ import {
   Modal, Select, Input, DatePicker, TimePicker, Radio, Button, Space, Typography,
 } from 'antd';
 import dayjs from 'dayjs';
-import { LESSON_STATUS, REPEAT_OPTIONS, repeatLabel, hhmm, parseTime, toTimeStr, snapHour, weekOf } from './utils.js';
+import { LESSON_STATUS, REPEAT_OPTIONS, repeatLabel, hhmm, parseTime, toTimeStr, snapHour, weekOf } from './utils.ts';
+import type { AnyRecord, Lesson } from '../types.ts';
 
-function toDayjs(v) {
+type LessonModalProps = {
+  open: boolean;
+  lesson?: Lesson | null;
+  initial?: AnyRecord | null;
+  meta: AnyRecord;
+  busy?: boolean;
+  onFormChange?: (form: AnyRecord) => void;
+  onCancel: () => void;
+  onSubmit: (form: AnyRecord) => void;
+  onDelete: (lesson: Lesson) => void;
+  readOnly?: boolean;
+};
+
+function toDayjs(v: any) {
   const h = Math.floor(v), m = Math.round((v - h) * 60);
   return dayjs().hour(h).minute(m).second(0).millisecond(0);
 }
 
-function initialForm(lesson, initial, meta) {
+function initialForm(lesson: any, initial: any, meta: any) {
   // 管理员：编辑时用课程本身的教师，新建时优先用「拖拽落点泳道」的教师，最后才回落到表单默认值
   const t = meta.isAdmin
     ? (lesson?.teacher_id ?? initial?.teacherId ?? meta.defaultTeacherId)
@@ -54,10 +68,10 @@ function initialForm(lesson, initial, meta) {
 export default function LessonModal({
   open, lesson, initial, meta, busy, onFormChange,
   onCancel, onSubmit, onDelete, readOnly = false,
-}) {
+}: LessonModalProps) {
   const [f, setF] = useState(() => initialForm(lesson, initial, meta));
   const [err, setErr] = useState('');
-  const set = (patch) => { setF((v) => ({ ...v, ...patch })); setErr(''); };
+  const set = (patch: any) => { setF((v: any) => ({ ...v, ...patch })); setErr(''); };
 
   // 把表单变化同步给画布：草稿轮廓与「待移除」置灰跟着教师 / 教室 / 日期 / 时段实时更新
   const changeRef = useRef(onFormChange);
@@ -65,12 +79,12 @@ export default function LessonModal({
   useEffect(() => { changeRef.current?.(f); }, [f]);
   const settings = meta.settings || { startHour: 7, endHour: 23 };
 
-  const courseOptions = (meta.courses || []).map((c) => ({
+  const courseOptions = (meta.courses || []).map((c: any) => ({
     value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}`,
   }));
-  const teacherOptions = (meta.teachers || []).map((t) => ({ value: t.id, label: t.name }));
-  const roomOptions = (meta.classrooms || []).filter((r) => r.status !== 0).map((r) => ({ value: r.id, label: r.name }));
-  const memberOptions = (meta.members || []).map((m) => ({ value: m.id, label: m.name }));
+  const teacherOptions = (meta.teachers || []).map((t: any) => ({ value: t.id, label: t.name }));
+  const roomOptions = (meta.classrooms || []).filter((r: any) => r.status !== 0).map((r: any) => ({ value: r.id, label: r.name }));
+  const memberOptions = (meta.members || []).map((m: any) => ({ value: m.id, label: m.name }));
   const submit = () => {
     if (!f.title?.trim()) return setErr('请填写课程名称');
     if (!f.teacher_id) return setErr('请选择上课教师');
@@ -137,12 +151,12 @@ export default function LessonModal({
           <Space.Compact style={{ width: '100%' }}>
             <Select style={{ width: '46%' }} placeholder="选择课程模板" allowClear disabled={readOnly}
               options={courseOptions} value={f.course_id}
-              onChange={(v) => {
-                const c = (meta.courses || []).find((x) => x.id === v);
+              onChange={(v: any) => {
+                const c = (meta.courses || []).find((x: any) => x.id === v);
                 set({ course_id: v, title: v ? (c?.title || f.title) : f.title });
               }} />
             <Input style={{ width: '54%' }} placeholder="课程名称（可自定义）" value={f.title} disabled={readOnly}
-              onChange={(e) => set({ title: e.target.value })} />
+              onChange={(e: any) => set({ title: e.target.value })} />
           </Space.Compact>
         </div>
 
@@ -150,12 +164,12 @@ export default function LessonModal({
           <label>上课教师 <em>*</em></label>
           <Select style={{ width: '100%' }} placeholder="选择教师" options={teacherOptions}
             value={f.teacher_id} disabled={readOnly || !meta.isAdmin}
-            onChange={(v) => set({ teacher_id: v })} />
+            onChange={(v: any) => set({ teacher_id: v })} />
         </div>
         <div className="sc-form-item">
           <label>教室</label>
           <Select style={{ width: '100%' }} placeholder="选择教室" allowClear options={roomOptions}
-            value={f.classroom_id} disabled={readOnly} onChange={(v) => set({ classroom_id: v })} />
+            value={f.classroom_id} disabled={readOnly} onChange={(v: any) => set({ classroom_id: v })} />
         </div>
 
         <div className="sc-form-item sc-span2">
@@ -163,19 +177,19 @@ export default function LessonModal({
           <Select style={{ width: '100%' }} mode="multiple" allowClear showSearch
             optionFilterProp="label" maxTagCount="responsive" placeholder="搜索并选择学生"
             options={memberOptions} value={f.student_ids} disabled={readOnly}
-            onChange={(v) => set({ student_ids: v })} />
+            onChange={(v: any) => set({ student_ids: v })} />
         </div>
 
         <div className="sc-form-item">
           <label>所属学期</label>
-          <Select style={{ width: '100%' }} placeholder="选择学期" options={(meta.semesters || []).map((s) => ({ value: s.id, label: s.name }))}
-            value={f.semester_id} disabled={readOnly} onChange={(v) => set({ semester_id: v })} />
+          <Select style={{ width: '100%' }} placeholder="选择学期" options={(meta.semesters || []).map((s: any) => ({ value: s.id, label: s.name }))}
+            value={f.semester_id} disabled={readOnly} onChange={(v: any) => set({ semester_id: v })} />
         </div>
         {!lesson && (
           <div className="sc-form-item">
             <label>重复</label>
             <Select style={{ width: '100%' }} options={REPEAT_OPTIONS} value={f.repeat}
-              disabled={readOnly} onChange={(v) => set({ repeat: v })} />
+              disabled={readOnly} onChange={(v: any) => set({ repeat: v })} />
             {f.repeat !== 'none' && (
               <span className="sc-hint">创建后按学期范围向后顺延，不改动之前的日期</span>
             )}
@@ -184,7 +198,7 @@ export default function LessonModal({
         <div className="sc-form-item">
           <label>上课日期</label>
           <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" value={f.slot_date ? dayjs(f.slot_date) : null}
-            disabled={readOnly} onChange={(d) => set({ slot_date: d ? d.format('YYYY-MM-DD') : '' })} />
+            disabled={readOnly} onChange={(d: any) => set({ slot_date: d ? d.format('YYYY-MM-DD') : '' })} />
         </div>
         <div className="sc-form-item">
           <label>时段</label>
@@ -192,30 +206,30 @@ export default function LessonModal({
             <TimePicker style={{ width: '50%' }} format="HH:mm" needConfirm={false} minuteStep={30}
               value={toDayjs(f.start)} disabled={readOnly}
               disabledTime={() => ({ disabledHours: () => [
-                ...Array.from({ length: settings.startHour }, (_, i) => i),
-                ...Array.from({ length: 24 - settings.endHour }, (_, i) => settings.endHour + i),
+                ...Array.from({ length: settings.startHour }, (_: any, i: any) => i),
+                ...Array.from({ length: 24 - settings.endHour }, (_: any, i: any) => settings.endHour + i),
               ] })}
-              onChange={(d) => d && set({ start: snapHour(parseTime(d.format('HH:mm')), settings) })} />
+              onChange={(d: any) => d && set({ start: snapHour(parseTime(d.format('HH:mm')), settings) })} />
             <TimePicker style={{ width: '50%' }} format="HH:mm" needConfirm={false} minuteStep={30}
               value={toDayjs(f.end)} disabled={readOnly}
               disabledTime={() => ({ disabledHours: () => [
-                ...Array.from({ length: settings.startHour }, (_, i) => i),
-                ...Array.from({ length: 24 - settings.endHour }, (_, i) => settings.endHour + i),
+                ...Array.from({ length: settings.startHour }, (_: any, i: any) => i),
+                ...Array.from({ length: 24 - settings.endHour }, (_: any, i: any) => settings.endHour + i),
               ] })}
-              onChange={(d) => d && set({ end: snapHour(parseTime(d.format('HH:mm')), settings) })} />
+              onChange={(d: any) => d && set({ end: snapHour(parseTime(d.format('HH:mm')), settings) })} />
           </Space.Compact>
         </div>
 
         <div className="sc-form-item">
           <label>课程状态</label>
-          <Radio.Group value={f.lesson_status} disabled={readOnly} onChange={(e) => set({ lesson_status: e.target.value })}>
-            {LESSON_STATUS.map((s) => <Radio.Button key={s.value} value={s.value}>{s.label}</Radio.Button>)}
+          <Radio.Group value={f.lesson_status} disabled={readOnly} onChange={(e: any) => set({ lesson_status: e.target.value })}>
+            {LESSON_STATUS.map((s: any) => <Radio.Button key={s.value} value={s.value}>{s.label}</Radio.Button>)}
           </Radio.Group>
         </div>
         <div className="sc-form-item">
           <label>备注</label>
           <Input placeholder="如：带教材、需调琴" value={f.remark} disabled={readOnly}
-            onChange={(e) => set({ remark: e.target.value })} />
+            onChange={(e: any) => set({ remark: e.target.value })} />
         </div>
       </div>
 

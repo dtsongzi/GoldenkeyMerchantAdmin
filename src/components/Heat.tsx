@@ -3,29 +3,34 @@ import { ConfigProvider, DatePicker } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
+import type { AnyRecord } from '../types.ts';
 dayjs.locale('zh-cn');
 
 // 课次分布日历：布局与打卡统计月视图一致（周日起、整宽卡片格、点选日期筛选）
-export function CalendarHeat({ distribution = [], selectedDate = '', onSelectDate }) {
-  const map = {};
-  distribution.forEach((d) => {
+export function CalendarHeat({
+  distribution = [], selectedDate = '', onSelectDate,
+}: {
+  distribution?: AnyRecord[]; selectedDate?: string; onSelectDate?: (date: string) => void;
+}) {
+  const map: Record<string, number> = {};
+  distribution.forEach((d: any) => {
     const c = Number(d.count) || 0;
     map[d.date] = (map[d.date] || 0) + c;
   });
   const dates = Object.keys(map).sort();
-  const latest = dates.length ? dates[dates.length - 1].slice(0, 7) : dayjs().format('YYYY-MM');
+  const latest = dates.length ? dates[dates.length - 1]!.slice(0, 7) : dayjs().format('YYYY-MM');
 
   // hooks 必须放在任何早返回之前，避免 distribution 由空变非空时 hook 数量变化
   const [ym, setYm] = useState(latest);
   useEffect(() => { setYm(latest); }, [latest]);
 
-  const [y, m] = ym.split('-').map(Number);
+  const [y = 0, m = 1] = ym.split('-').map(Number);
   const lead = new Date(y, m - 1, 1).getDay(); // 0=周日，与打卡统计一致
   const daysInMonth = new Date(y, m, 0).getDate();
-  const cells = [];
+  const cells: any[] = [];
   for (let i = 0; i < lead; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(`${ym}-${String(d).padStart(2, '0')}`);
-  const monthTotal = cells.reduce((sum, key) => sum + (key ? (map[key] || 0) : 0), 0);
+  const monthTotal = cells.reduce((sum: any, key: any) => sum + (key ? (map[key] || 0) : 0), 0);
   const today = dayjs().format('YYYY-MM-DD');
   const selectable = typeof onSelectDate === 'function';
 
@@ -38,7 +43,7 @@ export function CalendarHeat({ distribution = [], selectedDate = '', onSelectDat
             allowClear={false}
             value={dayjs(`${ym}-01`)}
             format="YYYY年M月"
-            onChange={(d) => {
+            onChange={(d: any) => {
               if (!d) return;
               setYm(d.format('YYYY-MM'));
               if (selectable) onSelectDate(''); // 切月时清除日期筛选，与打卡统计一致
@@ -47,10 +52,10 @@ export function CalendarHeat({ distribution = [], selectedDate = '', onSelectDat
         </ConfigProvider>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
-        {['日', '一', '二', '三', '四', '五', '六'].map((w) => (
+        {['日', '一', '二', '三', '四', '五', '六'].map((w: any) => (
           <div key={w} style={{ textAlign: 'center', fontSize: 12, color: '#999', padding: '4px 0' }}>{w}</div>
         ))}
-        {cells.map((key, i) => {
+        {cells.map((key: any, i: any) => {
           if (!key) return <div key={'e' + i} />;
           const c = map[key] || 0;
           const num = Number(key.slice(-2));

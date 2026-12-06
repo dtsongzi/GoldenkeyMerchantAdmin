@@ -4,22 +4,22 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { PlusOutlined, EditOutlined, DeleteOutlined, StarFilled } from '@ant-design/icons';
-import { api } from '../api.js';
+import { api } from '../api.ts';
 
 const { RangePicker } = DatePicker;
 
 export default function Semesters() {
   const { message } = AntApp.useApp();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState<any>(null);
   const [form] = Form.useForm();
 
   const load = async () => {
     setLoading(true);
     try { setRows(await api.semesters()); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -30,7 +30,7 @@ export default function Semesters() {
     form.setFieldsValue({ status: 1, is_current: false });
     setOpen(true);
   };
-  const openEdit = (r) => {
+  const openEdit = (r: any) => {
     setEditing(r);
     form.setFieldsValue({
       name: r.name, status: r.status, is_current: !!r.is_current, remark: r.remark,
@@ -52,30 +52,30 @@ export default function Semesters() {
       message.success(editing ? '学期已更新' : '学期已创建');
       setOpen(false);
       load();
-    } catch (e) { message.error(e.message); }
+    } catch (e: any) { message.error(e.message); }
   };
-  const setCurrent = async (r) => {
+  const setCurrent = async (r: any) => {
     try { await api.setCurrentSemester(r.id); message.success('已设为当前学期'); load(); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
   };
-  const remove = async (r) => {
+  const remove = async (r: any) => {
     try { await api.deleteSemester(r.id); message.success('学期已删除'); load(); }
-    catch (e) { message.error(e.message); }
+    catch (e: any) { message.error(e.message); }
   };
 
-  const columns = [
-    { title: '学期名称', dataIndex: 'name', key: 'name', render: (v, r) => (
+  const columns: any[] = [
+    { title: '学期名称', dataIndex: 'name', key: 'name', render: (v: any, r: any) => (
       <Space size={6}>
         <b>{v}</b>
         {r.is_current === 1 && <Tag color="green" icon={<StarFilled />}>当前</Tag>}
       </Space>
     ) },
-    { title: '日期范围', key: 'range', render: (_, r) => `${r.start_date} ~ ${r.end_date}` },
-    { title: '课次数', dataIndex: 'lesson_count', key: 'lesson_count', width: 90, render: (v) => v ?? 0 },
+    { title: '日期范围', key: 'range', render: (_: any, r: any) => `${r.start_date} ~ ${r.end_date}` },
+    { title: '课次数', dataIndex: 'lesson_count', key: 'lesson_count', width: 90, render: (v: any) => v ?? 0 },
     { title: '状态', dataIndex: 'status', key: 'status', width: 90,
-      render: (v) => <Tag color={v === 1 ? 'blue' : 'default'}>{v === 1 ? '启用' : '停用'}</Tag> },
-    { title: '备注', dataIndex: 'remark', key: 'remark', render: (v) => v || '-' },
-    { title: '操作', key: 'op', width: 190, render: (_, r) => (
+      render: (v: any) => <Tag color={v === 1 ? 'blue' : 'default'}>{v === 1 ? '启用' : '停用'}</Tag> },
+    { title: '备注', dataIndex: 'remark', key: 'remark', render: (v: any) => v || '-' },
+    { title: '操作', key: 'op', width: 190, render: (_: any, r: any) => (
       <Space size={4}>
         {r.is_current !== 1 && r.status === 1 && (
           <Button size="small" type="link" onClick={() => setCurrent(r)}>设为当前</Button>

@@ -8,13 +8,14 @@ import {
   DownloadOutlined, PrinterOutlined, SettingOutlined, SaveOutlined, ReloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { api, currentUser } from '../api.js';
+import { api, currentUser } from '../api.ts';
 import {
   DEFAULT_SETTINGS, REPEAT_OPTIONS, repeatLabel,
   fmt, addDays, parseLocal, toTimeStr, timeOverlap,
-} from '../schedule/utils.js';
-import ScheduleCanvas from '../schedule/ScheduleCanvas.jsx';
-import LessonModal from '../schedule/LessonModal.jsx';
+} from '../schedule/utils.ts';
+import ScheduleCanvas from '../schedule/ScheduleCanvas.tsx';
+import LessonModal from '../schedule/LessonModal.tsx';
+import type { AnyRecord, User } from '../types.ts';
 import '../schedule/schedule.css';
 
 const SETTINGS_KEY = 'gk_schedule_settings';
@@ -29,33 +30,33 @@ const loadSettings = () => {
 // 载入时暂时覆盖课表，点「完成编辑」才写库。
 const SNAPSHOT_KEY_PREFIX = 'gk_schedule_snapshot_';
 const SNAPSHOT_LIMIT = 3;
-const snapshotKeyOf = (semesterId, teacherId) => `${SNAPSHOT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
+const snapshotKeyOf = (semesterId: any, teacherId: any) => `${SNAPSHOT_KEY_PREFIX}${semesterId || 0}_${teacherId || 0}`;
 // 一键重置要扫掉全部本地快照，不能只清当前学期+教师的那个 key
 const clearAllScheduleSnapshots = () => {
   try {
-    Object.keys(localStorage).forEach((k) => {
+    Object.keys(localStorage).forEach((k: any) => {
       if (k.startsWith(SNAPSHOT_KEY_PREFIX)) {
         localStorage.removeItem(k);
       }
     });
   } catch { /* 隐私模式下 localStorage 不可用，忽略 */ }
 };
-const readSnapshots = (key) => {
+const readSnapshots = (key: any) => {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const d = JSON.parse(raw);
     if (Array.isArray(d)) {
-      return d.filter((x) => x && Array.isArray(x.lessons))
-        .map((x, i) => ({ ...x, id: x.id || `snap-${i}` }))
+      return d.filter((x: any) => x && Array.isArray(x.lessons))
+        .map((x: any, i: any) => ({ ...x, id: x.id || `snap-${i}` }))
         .slice(0, SNAPSHOT_LIMIT);
     }
     return [];
   } catch { return []; }
 };
-const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const mondayOf = (d: any) => addDays(d, -((d.getDay() + 6) % 7));
 
-export default function Schedule({ user }) {
+export default function Schedule({ user }: { user?: User | null }) {
   const { message, modal } = AntApp.useApp();
   // fail-closed：取不到角色时按最小权限 teacher 处理，不再误显示管理员界面
   const role = user?.role || currentUser()?.role || 'teacher';
@@ -73,20 +74,20 @@ export default function Schedule({ user }) {
   // 单靠值变化不会触发画布重新定位；递增此计数强制画布把该列滚入可视区。
   const [focusTick, setFocusTick] = useState(0);
 
-  const [teachers, setTeachers] = useState([]);
-  const [classrooms, setClassrooms] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [members, setMembers] = useState([]);
-  const [lessons, setLessons] = useState([]);
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [classrooms, setClassrooms] = useState<any[]>([]);
+  const [courses, setCourses] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [lessons, setLessons] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [filter, setFilter] = useState({ teacherId: undefined, classroomId: undefined, studentId: undefined });
   // 学期：排课必须落在单个学期范围内，不得跨学期
-  const [semesters, setSemesters] = useState([]);
-  const [activeSemesterId, setActiveSemesterId] = useState(undefined);
+  const [semesters, setSemesters] = useState<any[]>([]);
+  const [activeSemesterId, setActiveSemesterId] = useState<any>(undefined);
   const activeSem = useMemo(
-    () => semesters.find((s) => String(s.id) === String(activeSemesterId)),
+    () => semesters.find((s: any) => String(s.id) === String(activeSemesterId)),
     [semesters, activeSemesterId]
   );
   // 编辑态的课程模板预设：点击课表新建时预填，重复规则用于自动向后排课
@@ -94,14 +95,14 @@ export default function Schedule({ user }) {
     teacherId: undefined, courseId: undefined, classroomId: undefined,
     durationMin: 0, repeat: 'none', remark: '',
   });
-  const clampToSem = (s) => {
+  const clampToSem = (s: any) => {
     if (!activeSem || !s) return s;
     return s < activeSem.start_date ? activeSem.start_date : (s > activeSem.end_date ? activeSem.end_date : s);
   };
   // 课表窗口起点：周视图定位到所在周周一，再把整周夹在学期范围内。
   // 学期开头/结尾那几天若不足一整周，就从学期边界起往后/往前铺满一周，
   // 避免跨界的日期列被过滤后「只剩一两天」。
-  const weekStartFor = (dateStr, mode) => {
+  const weekStartFor = (dateStr: any, mode: any) => {
     const d = parseLocal(dateStr);
     if (mode === 'day') return fmt(d);
     const count = 7;
@@ -118,25 +119,25 @@ export default function Schedule({ user }) {
     }
     return fmt(monday);
   };
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState<any>(null);
   const [editorKey, setEditorKey] = useState(0);
   // 本地快照列表：切学期/加载后检测当前学期已存的快照，供顶部提示条与列表弹窗使用
-  const [snapshots, setSnapshots] = useState([]);
+  const [snapshots, setSnapshots] = useState<any[]>([]);
   const [snapshotListOpen, setSnapshotListOpen] = useState(false);
   // 拖拽新建的改动预览：弹窗期间在画布上画轮廓；被覆盖的旧课直接从课表移除
-  const [pendingNew, setPendingNew] = useState(null);
+  const [pendingNew, setPendingNew] = useState<any>(null);
   const [settingsModal, setSettingsModal] = useState(false);
   // 一键重置：本学期 / 自定义日期范围，确认后直接写库并退出编辑
   const [resetModal, setResetModal] = useState(false);
   const [resetMode, setResetMode] = useState('semester');
-  const [resetRange, setResetRange] = useState(null);
-  const [ctx, setCtx] = useState(null);
+  const [resetRange, setResetRange] = useState<any>(null);
+  const [ctx, setCtx] = useState<any>(null);
   // 本次编辑会话：进入编辑时存一份快照，取消编辑可整体回滚
   const [changes, setChanges] = useState(0);
 
-  const scrollRef = useRef(null);
-  const sessionRef = useRef(null);
-  const lessonsRef = useRef([]);
+  const scrollRef = useRef<any>(null);
+  const sessionRef = useRef<any>(null);
+  const lessonsRef = useRef<any[]>([]);
   lessonsRef.current = lessons;
   // 并发请求序号：切换学期/日期时旧请求可能更晚返回，只允许最后一次请求写 state，
   // 否则慢的旧请求会把新学期的课表覆盖掉。
@@ -153,17 +154,17 @@ export default function Schedule({ user }) {
   );
   const days = useMemo(() => {
     if (fallbackAnchor) {
-      return Array.from({ length: 7 }, (_, i) => addDays(fallbackAnchor, i));
+      return Array.from({ length: 7 }, (_: any, i: any) => addDays(fallbackAnchor, i));
     }
     if (!activeSem) return [];
     const start = parseLocal(activeSem.start_date);
     const end = parseLocal(activeSem.end_date);
-    const count = Math.min(400, Math.max(1, Math.round((end - start) / 86400000) + 1));
-    return Array.from({ length: count }, (_, i) => addDays(start, i));
+    const count = Math.min(400, Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1));
+    return Array.from({ length: count }, (_: any, i: any) => addDays(start, i));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date, fallbackAnchor]);
-  const rangeFrom = fmt(days[0]);
-  const rangeTo = fmt(days[days.length - 1]);
+  const rangeFrom = fmt(days[0] ?? new Date());
+  const rangeTo = fmt(days[days.length - 1] ?? days[0] ?? new Date());
 
   // ---------- 数据 ----------
   const load = useCallback(async () => {
@@ -174,12 +175,12 @@ export default function Schedule({ user }) {
       // 快照覆盖整个学期，这里按当前窗口过滤即可，切周/切视图都不会丢重复课程。
       const snap = sessionRef.current?.snapshotLoaded ? sessionRef.current.snapshotData : null;
       const rows = snap
-        ? snap.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
+        ? snap.filter((l: any) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo)
         : await api.lessons({ from: rangeFrom, to: rangeTo, teacherId: isAdmin ? undefined : myTeacherId });
       if (seq !== loadSeqRef.current) return rows || []; // 已被更新的请求取代，丢弃旧结果
       setLessons(rows || []);
       return rows || [];
-    } catch (e) {
+    } catch (e: any) {
       if (seq !== loadSeqRef.current) return [];
       message.error('课表加载失败：' + e.message);
       setLessons([]);
@@ -192,28 +193,28 @@ export default function Schedule({ user }) {
   // 学期：用公开接口（教师账号也能读取学期）；管理员接口 /admin/semesters 仅管理员可用，
   // 教师调用会拿到 403 并在页面上误显示「请先创建学期」。
   useEffect(() => {
-    api.publicSemesters().then((rows) => {
-      const enabled = (rows || []).filter((s) => s.status === 1);
+    api.publicSemesters().then((rows: any) => {
+      const enabled = (rows || []).filter((s: any) => s.status === 1);
       setSemesters(enabled);
-      const cur = enabled.find((s) => s.is_current === 1);
-      if (cur) setActiveSemesterId((prev) => prev || cur.id);
+      const cur = enabled.find((s: any) => s.is_current === 1);
+      if (cur) setActiveSemesterId((prev: any) => prev || cur.id);
     }).catch(() => setSemesters([]));
   }, []);
   useEffect(() => {
     const p = isAdmin ? api.listCourses() : api.teacherCourses();
-    p.then((rows) => setCourses((rows || []).filter((c) => c.status === 1))).catch(() => setCourses([]));
+    p.then((rows: any) => setCourses((rows || []).filter((c: any) => c.status === 1))).catch(() => setCourses([]));
   }, [isAdmin]);
   useEffect(() => {
     const p = isAdmin ? api.listMembers() : api.teacherStudents();
-    p.then((rows) => setMembers(rows || [])).catch(() => setMembers([]));
+    p.then((rows: any) => setMembers(rows || [])).catch(() => setMembers([]));
   }, [isAdmin]);
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [rangeFrom, rangeTo]);
 
   // 模板默认值：教师账号固定本人，管理员取第一位；课程/教室取第一项；课程时长取所选课程的「单次时长」
   useEffect(() => {
-    setTemplate((t) => {
+    setTemplate((t: any) => {
       const courseId = t.courseId || courses[0]?.id || undefined;
-      const course = courses.find((c) => c.id === courseId);
+      const course = courses.find((c: any) => c.id === courseId);
       return {
         ...t,
         teacherId: t.teacherId || (isAdmin ? teachers[0]?.id : myTeacherId) || undefined,
@@ -236,7 +237,7 @@ export default function Schedule({ user }) {
       setCtx(null);
       message.info('已切换学期，编辑模式已退出');
     }
-    setSelectedDate((prev) => clampToSem(prev));
+    setSelectedDate((prev: any) => clampToSem(prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSem?.id, activeSem?.start_date, activeSem?.end_date]);
 
@@ -253,18 +254,18 @@ export default function Schedule({ user }) {
     return () => { window.removeEventListener('click', close); window.removeEventListener('resize', close); };
   }, []);
 
-  const displayLessons = useMemo(() => lessons.filter((l) => {
+  const displayLessons = useMemo(() => lessons.filter((l: any) => {
     if (filter.teacherId && String(l.teacher_id) !== String(filter.teacherId)) return false;
     if (filter.classroomId && String(l.classroom_id) !== String(filter.classroomId)) return false;
-    if (filter.studentId && !(l.students || []).some((s) => String(s.id) === String(filter.studentId))) return false;
+    if (filter.studentId && !(l.students || []).some((s: any) => String(s.id) === String(filter.studentId))) return false;
     return true;
   }), [lessons, filter]);
   // ---------- 编辑会话（进入编辑存快照 → 取消编辑整体回滚 / 完成编辑保留） ----------
   // 两端统一 Lesson 结构：学生名单只写 student_ids（与小程序快照 / 服务端 lesson_students 一致），
   // 同时保留 students 展示对象。
-  const normalizeLesson = (r) => ({
+  const normalizeLesson = (r: any) => ({
     ...r,
-    students: Array.isArray(r.students) ? r.students.map((s) => ({ ...s })) : [],
+    students: Array.isArray(r.students) ? r.students.map((s: any) => ({ ...s })) : [],
     student_ids: Array.isArray(r.student_ids) ? r.student_ids : [],
   });
   const snapshotAll = () => lessonsRef.current.map(normalizeLesson);
@@ -281,7 +282,7 @@ export default function Schedule({ user }) {
       sessionRef.current = { base: await fetchAllSemesterLessons(), changes: 0, createdIds: [] };
       setChanges(0);
       setEditing(true);
-    } catch (e) {
+    } catch (e: any) {
       message.error('进入编辑失败：' + e.message);
     } finally { setBusy(false); }
   };
@@ -292,19 +293,19 @@ export default function Schedule({ user }) {
       // 写回整个学期的快照，重复规则生成的课程即使不在当前窗口也会落库
       const snapshot = s.snapshotData || lessonsRef.current || [];
       const ids = [...new Set([
-        ...(s.base || []).map((l) => l.id),
-        ...snapshot.map((l) => l.id),
+        ...(s.base || []).map((l: any) => l.id),
+        ...snapshot.map((l: any) => l.id),
       ])];
       setBusy(true);
       try {
         await api.restoreLessons({
           ids,
-          lessons: snapshot.map((r) => ({
+          lessons: snapshot.map((r: any) => ({
             ...r,
             student_ids: Array.isArray(r.student_ids) ? r.student_ids : [],
           })),
         });
-      } catch (e) {
+      } catch (e: any) {
         message.error('快照写回失败：' + e.message);
         setBusy(false);
         return;
@@ -331,10 +332,10 @@ export default function Schedule({ user }) {
         const base = sessionRef.current?.base || [];
         // 重复规则可能把课程排到当前视图之外，回滚时也要一并删除
         const ids = [...new Set([
-          ...lessonsRef.current.map((l) => l.id),
+          ...lessonsRef.current.map((l: any) => l.id),
           ...(sessionRef.current?.createdIds || []),
-          ...(sessionRef.current?.snapshotData || []).map((l) => l.id),
-          ...base.map((l) => l.id),
+          ...(sessionRef.current?.snapshotData || []).map((l: any) => l.id),
+          ...base.map((l: any) => l.id),
         ])];
         setBusy(true);
         try {
@@ -343,7 +344,7 @@ export default function Schedule({ user }) {
           exit();
           await load();
           message.success('已取消本次编辑，课表已恢复');
-        } catch (e) {
+        } catch (e: any) {
           message.error('恢复失败：' + e.message);
         } finally { setBusy(false); }
       },
@@ -384,12 +385,12 @@ export default function Schedule({ user }) {
       setResetModal(false);
       await load();
       message.success(`已重置 ${from} ~ ${to} 的课表`);
-    } catch (e) {
+    } catch (e: any) {
       message.error('重置失败：' + e.message);
     } finally { setBusy(false); }
   };
 
-  const persistSnapshots = (list) => {
+  const persistSnapshots = (list: any) => {
     const capped = list.slice(0, SNAPSHOT_LIMIT);
     try {
       localStorage.setItem(currentSnapshotKey(), JSON.stringify(capped));
@@ -409,7 +410,7 @@ export default function Schedule({ user }) {
       // 否则载入快照时只剩下当前窗口里的第一节课。
       const all = await fetchAllSemesterLessons();
       const now = new Date();
-      const p2 = (n) => String(n).padStart(2, '0');
+      const p2 = (n: any) => String(n).padStart(2, '0');
       const item = {
         id: `${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
         savedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
@@ -423,7 +424,7 @@ export default function Schedule({ user }) {
       const list = persistSnapshots([item, ...readSnapshots(currentSnapshotKey())]);
       message.success(`已存为本地快照（当前 ${list.length} / ${SNAPSHOT_LIMIT} 份）`
         + (list.length >= SNAPSHOT_LIMIT ? '，最早一份已覆盖' : ''));
-    } catch (e) {
+    } catch (e: any) {
       message.error('暂存失败：' + e.message);
     } finally { setBusy(false); }
   };
@@ -437,12 +438,12 @@ export default function Schedule({ user }) {
     setSnapshotListOpen(true);
   };
 
-  const loadSnapshot = (item) => {
+  const loadSnapshot = (item: any) => {
     setSnapshotListOpen(false);
     const apply = async () => {
       setBusy(true);
       try {
-        const snapshot = (item.lessons || []).map((l) => ({
+        const snapshot = (item.lessons || []).map((l: any) => ({
           ...l, students: Array.isArray(l.students) ? l.students : [],
         }));
         // base 保持为当前库状态（整个学期）：载入的快照只是暂时覆盖本地视图，
@@ -459,11 +460,11 @@ export default function Schedule({ user }) {
         };
         // 确认载入即清空此前所有改动计数，当前课表完全以快照为准。
         setChanges(0);
-        setLessons(snapshot.filter((l) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo));
-        if (item.template) setTemplate((t) => {
+        setLessons(snapshot.filter((l: any) => l.slot_date >= rangeFrom && l.slot_date <= rangeTo));
+        if (item.template) setTemplate((t: any) => {
           const next = { ...t, ...item.template };
           if (!Number(next.durationMin)) {
-            const c = courses.find((x) => x.id === next.courseId);
+            const c = courses.find((x: any) => x.id === next.courseId);
             next.durationMin = Number(c?.duration_min) || 60;
           }
           return next;
@@ -472,7 +473,7 @@ export default function Schedule({ user }) {
         setEditor(null);
         setEditing(true);
         message.success('已载入快照（暂未写库，点「完成编辑」保存）');
-      } catch (e) {
+      } catch (e: any) {
         message.error('载入快照失败：' + e.message);
       } finally { setBusy(false); }
     };
@@ -484,13 +485,13 @@ export default function Schedule({ user }) {
     } else apply();
   };
 
-  const removeSnapshot = (id) => {
-    const next = persistSnapshots(readSnapshots(currentSnapshotKey()).filter((s) => s.id !== id));
+  const removeSnapshot = (id: any) => {
+    const next = persistSnapshots(readSnapshots(currentSnapshotKey()).filter((s: any) => s.id !== id));
     if (!next.length) setSnapshotListOpen(false);
     message.success(next.length ? '已删除该快照' : '已删除最后一个快照');
   };
 
-  const mutate = async (label, fn) => {
+  const mutate = async (label: any, fn: any) => {
     setBusy(true);
     try {
       const res = await fn();
@@ -500,7 +501,7 @@ export default function Schedule({ user }) {
       if (s?.snapshotLoaded) {
         const fresh = await api.lessons({ from: rangeFrom, to: rangeTo });
         s.snapshotData = [
-          ...(s.snapshotData || []).filter((l) => l.slot_date < rangeFrom || l.slot_date > rangeTo),
+          ...(s.snapshotData || []).filter((l: any) => l.slot_date < rangeFrom || l.slot_date > rangeTo),
           ...(fresh || []),
         ];
       }
@@ -510,7 +511,7 @@ export default function Schedule({ user }) {
         setChanges(sessionRef.current.changes);
       }
       return res;
-    } catch (e) {
+    } catch (e: any) {
       message.error(`${label}失败：${e.message}`);
       throw e;
     } finally { setBusy(false); }
@@ -519,16 +520,16 @@ export default function Schedule({ user }) {
   // ---------- 最新改动为准 ----------
   // 不再做教师 / 教室冲突预检与拦截：同教师、同日期且时段重叠的旧课，
   // 就是本次改动要覆盖的对象；改动预览期把它们从课表隐藏，取消预览或撤销改动即恢复。
-  const replaceableIds = (candidate, excludeId, pool = lessonsRef.current) =>
+  const replaceableIds = (candidate: AnyRecord, excludeId?: any, pool: any[] = lessonsRef.current) =>
     (Array.isArray(pool) ? pool : [])
-      .filter((l) => l.id !== excludeId
+      .filter((l: any) => l.id !== excludeId
         && l.slot_date === candidate.slot_date
         && String(l.teacher_id) === String(candidate.teacher_id)
-        && timeOverlap(l, candidate))
-      .map((l) => l.id);
+        && timeOverlap(l, candidate as any))
+      .map((l: any) => l.id);
 
   // 覆盖旧课后再写入，保证课表上只留下最新的一条
-  const applyWithReplace = async (label, candidate, excludeId, action) => {
+  const applyWithReplace = async (label: any, candidate: any, excludeId: any, action: any) => {
     const ids = replaceableIds(candidate, excludeId);
     await mutate(ids.length ? `${label}（覆盖 ${ids.length} 节）` : label, async () => {
       // 先写最新改动再删旧课：即便服务端最终拒绝，也不会先把旧课删掉
@@ -541,33 +542,33 @@ export default function Schedule({ user }) {
 
   // ---------- 课块交互 ----------
   // 候选新课：用来算「会被覆盖的旧课」
-  const draftCandidate = (d) => ({
+  const draftCandidate = (d: any) => ({
     slot_date: d.date, start_time: toTimeStr(d.start), end_time: toTimeStr(d.end),
     teacher_id: d.teacher_id, classroom_id: d.classroom_id,
   });
   const closeEditor = () => { setEditor(null); setPendingNew(null); };
 
   // 编辑态新建分两步：先在画布上落一个可拉伸的「+」区域，再点它才弹创建弹窗
-  const draftFrom = (v) => ({
+  const draftFrom = (v: any) => ({
     date: v.date, start: v.start, end: v.end,
     teacher_id: v.teacherId ?? template.teacherId ?? (isAdmin ? teachers[0]?.id : myTeacherId) ?? null,
     classroom_id: v.classroomId ?? template.classroomId ?? classrooms[0]?.id ?? null,
   });
-  const previewNew = (v) => {
+  const previewNew = (v: any) => {
     if (!editing) return;
     const draft = draftFrom(v);
     setEditor(null);
     setPendingNew({ ...draft, stage: 'preview', replaceIds: replaceableIds(draftCandidate(draft)) });
   };
-  const resizePreview = ({ start, end }) => {
-    setPendingNew((p) => {
+  const resizePreview = ({ start, end }: { start: number; end: number }) => {
+    setPendingNew((p: any) => {
       if (!p || p.stage !== 'preview') return p;
       const draft = { ...p, start, end };
       return { ...draft, replaceIds: replaceableIds(draftCandidate(draft)) };
     });
   };
   const cancelPreview = () => setPendingNew(null);
-  const openNew = (v) => {
+  const openNew = (v: any) => {
     if (!editing) return;
     const draft = draftFrom(v);
     setPendingNew({ ...draft, stage: 'modal', replaceIds: replaceableIds(draftCandidate(draft)) });
@@ -580,18 +581,18 @@ export default function Schedule({ user }) {
         teacherId: draft.teacher_id, classroomId: draft.classroom_id,
       },
     });
-    setEditorKey((k) => k + 1);
+    setEditorKey((k: any) => k + 1);
   };
-  const openEdit = (lesson) => {
+  const openEdit = (lesson: any) => {
     // 只读态点击课程弹出「详情」，编辑态才弹出「编辑」表单
     setPendingNew(null);
     setEditor({ lesson, initial: null, readOnly: !editing });
-    setEditorKey((k) => k + 1);
+    setEditorKey((k: any) => k + 1);
     setCtx(null);
   };
   // 弹窗内改教师 / 教室 / 日期 / 时段时，画布轮廓与被覆盖旧课的隐藏同步刷新
-  const onDraftChange = (f) => {
-    setPendingNew((p) => {
+  const onDraftChange = (f: any) => {
+    setPendingNew((p: any) => {
       if (!p) return p;
       const draft = {
         date: f.slot_date, start: f.start, end: f.end,
@@ -615,7 +616,7 @@ export default function Schedule({ user }) {
     defaultClassroomId: editor?.initial?.laneValue && viewMode === 'room' ? Number(editor.initial.laneValue)
       : (template.classroomId || classrooms[0]?.id),
     defaultCourseId: template.courseId,
-    defaultCourseTitle: courses.find((c) => c.id === template.courseId)?.title || '',
+    defaultCourseTitle: courses.find((c: any) => c.id === template.courseId)?.title || '',
     defaultDurationMin: Number(template.durationMin) || 60,
     defaultRemark: template.remark,
     // 重复规则取顶部模板预设，新建课程弹窗内仍可再调整
@@ -625,9 +626,9 @@ export default function Schedule({ user }) {
   }), [teachers, classrooms, courses, members, isAdmin, myTeacherId, settings, editor, viewMode, template, semesters, activeSemesterId]);
 
   // 按模板重复规则算出「创建日期之后、学期结束之前」的日期；往前的日期不碰
-  const repeatDatesAfter = (baseDate, repeat) => {
+  const repeatDatesAfter = (baseDate: any, repeat: any) => {
     if (repeat === 'none' || !activeSem) return [];
-    const out = [];
+    const out: any[] = [];
     if (repeat === 'daily') {
       let d = addDays(parseLocal(baseDate), 1);
       while (fmt(d) <= activeSem.end_date && out.length < 400) {
@@ -662,18 +663,18 @@ export default function Schedule({ user }) {
   };
   // 向后复制课程：除日期外完全沿用第一节的信息；同教师重叠的旧课直接覆盖，不做冲突预检。
   // 先在内存里算完所有日期与待覆盖 id，再一次请求批量写库（原来每天重复都是几十~几百次串行往返）。
-  const createRepeatedCopies = async (body, dates) => {
+  const createRepeatedCopies = async (body: any, dates: any) => {
     if (!dates.length) return { created: 0, replaced: 0, ids: [] };
     const existing = await api.lessons({ from: dates[0], to: dates[dates.length - 1] }).catch(() => []);
     const pool = [...existing];
-    const removeIds = new Set();
-    const lessons = [];
+    const removeIds = new Set<number>();
+    const lessons: AnyRecord[] = [];
     for (const date of dates) {
       const candidate = {
         slot_date: date, start_time: body.start_time, end_time: body.end_time,
         teacher_id: body.teacher_id, classroom_id: body.classroom_id,
       };
-      replaceableIds(candidate, undefined, pool).forEach((id) => { if (id > 0) removeIds.add(id); });
+      replaceableIds(candidate, undefined, pool).forEach((id: any) => { if (id > 0) removeIds.add(id); });
       lessons.push({ ...body, slot_date: date, semester_id: activeSemesterId });
       pool.push({ ...candidate, id: -lessons.length, title: body.title });
     }
@@ -685,7 +686,7 @@ export default function Schedule({ user }) {
     };
   };
 
-  const submitEditor = async (form) => {
+  const submitEditor = async (form: any) => {
     const { repeat, ...body } = form;
     if (body.start_time >= body.end_time) { message.warning('结束时间需晚于开始时间'); return; }
     if (!editor.lesson) {
@@ -728,10 +729,10 @@ export default function Schedule({ user }) {
     } catch { /* mutate 已提示 */ }
   };
 
-  const handleMove = (lesson, patch, candidate) => {
+  const handleMove = (lesson: any, patch: any, candidate: any) => {
     applyWithReplace('移动课程', candidate, lesson.id, () => api.updateLesson(lesson.id, patch)).catch(() => {});
   };
-  const handleResize = (lesson, patch) => {
+  const handleResize = (lesson: any, patch: any) => {
     if (patch.start_time >= patch.end_time) { message.warning('结束时间需晚于开始时间'); return; }
     const candidate = {
       slot_date: lesson.slot_date, start_time: patch.start_time, end_time: patch.end_time,
@@ -740,7 +741,7 @@ export default function Schedule({ user }) {
     applyWithReplace('调整课程时长', candidate, lesson.id, () => api.updateLesson(lesson.id, patch)).catch(() => {});
   };
   // 删除直接生效（课块右上角 × / 右键菜单 / 弹窗内按钮共用）；编辑期内可用「取消编辑」整体回滚
-  const handleDelete = async (lesson) => {
+  const handleDelete = async (lesson: any) => {
     closeEditor();
     setCtx(null);
     try {
@@ -748,23 +749,23 @@ export default function Schedule({ user }) {
       message.info('课程已删除，本次编辑内可点击「取消编辑」恢复');
     } catch { /* mutate 已提示 */ }
   };
-  const handleDuplicate = async (lesson) => {
+  const handleDuplicate = async (lesson: any) => {
     setCtx(null);
     await mutate('复制课程', () => api.duplicateLesson(lesson.id)).catch(() => {});
   };
 
   // ---------- 导航 / 视图 / 导出 / 打印 ----------
-  const shift = (n) => {
+  const shift = (n: any) => {
     // 连续课表按「选中日期」前后移动；窗口起点只保留给无学期兜底使用
     const d = addDays(parseLocal(clampToSem(selectedDate)), n);
     setSelectedDate(clampToSem(fmt(d)));
-    setFocusTick((t) => t + 1);
+    setFocusTick((t: any) => t + 1);
   };
-  const changeView = (v) => setViewMode(v);
-  const jumpTo = (d) => {
+  const changeView = (v: any) => setViewMode(v);
+  const jumpTo = (d: any) => {
     if (!d) return;
     setSelectedDate(clampToSem(d.format('YYYY-MM-DD')));
-    setFocusTick((t) => t + 1);   // 即使选中同一天（如点「今天」）也强制重新定位
+    setFocusTick((t: any) => t + 1);   // 即使选中同一天（如点「今天」）也强制重新定位
   };
   const exportExcel = async () => {
     try {
@@ -773,13 +774,13 @@ export default function Schedule({ user }) {
         teacherId: filter.teacherId, classroomId: filter.classroomId, studentId: filter.studentId,
       });
       message.success('课表已导出（Excel 可直接打开）');
-    } catch (e) { message.error('导出失败：' + e.message); }
+    } catch (e: any) { message.error('导出失败：' + e.message); }
   };
 
-  const teacherOptions = teachers.map((t) => ({ value: t.id, label: t.name }));
-  const roomOptions = classrooms.filter((r) => r.status !== 0).map((r) => ({ value: r.id, label: r.name }));
-  const courseOptions = courses.map((c) => ({ value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}` }));
-  const memberOptions = members.map((m) => ({ value: m.id, label: m.name }));
+  const teacherOptions = teachers.map((t: any) => ({ value: t.id, label: t.name }));
+  const roomOptions = classrooms.filter((r: any) => r.status !== 0).map((r: any) => ({ value: r.id, label: r.name }));
+  const courseOptions = courses.map((c: any) => ({ value: c.id, label: `${c.title}${c.duration_min ? ` · ${c.duration_min}min` : ''}` }));
+  const memberOptions = members.map((m: any) => ({ value: m.id, label: m.name }));
 
   return (
     <div className="sc-page">
@@ -801,14 +802,14 @@ export default function Schedule({ user }) {
       {/* 学期选择条：完整展示名称与日期范围；非当前学期只读 */}
       <div className="sc-semester-bar sc-noprint">
         <span className="sc-semester-label">学期</span>
-        {semesters.length ? semesters.map((s) => (
+        {semesters.length ? semesters.map((s: any) => (
           <div
             key={s.id}
             role="button"
             tabIndex={0}
             className={`sc-sem-chip${String(s.id) === String(activeSemesterId) ? ' active' : ''}`}
             onClick={() => setActiveSemesterId(s.id)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveSemesterId(s.id); }}
+            onKeyDown={(e: any) => { if (e.key === 'Enter' || e.key === ' ') setActiveSemesterId(s.id); }}
           >
             <b>{s.name}</b>
             <span>{s.start_date} ~ {s.end_date}</span>
@@ -825,34 +826,34 @@ export default function Schedule({ user }) {
             <div className="sc-qf"><label>上课教师 {!isAdmin && '（本人）'}</label>
               {isAdmin ? (
                 <Select placeholder="选择教师" options={teacherOptions} value={template.teacherId}
-                  onChange={(v) => setTemplate({ ...template, teacherId: v })} />
+                  onChange={(v: any) => setTemplate({ ...template, teacherId: v })} />
               ) : (
-                <Input disabled value={teachers.find((t) => t.id === myTeacherId)?.name || '本人'} title="教师账号只能排自己的课程" />
+                <Input disabled value={teachers.find((t: any) => t.id === myTeacherId)?.name || '本人'} title="教师账号只能排自己的课程" />
               )}
             </div>
             <div className="sc-qf"><label>课程</label>
               <Select placeholder="选择课程" options={courseOptions} value={template.courseId}
-                onChange={(v) => setTemplate((t) => ({
+                onChange={(v: any) => setTemplate((t: any) => ({
                   ...t, courseId: v,
-                  durationMin: Number(courses.find((c) => c.id === v)?.duration_min) || t.durationMin || 60,
+                  durationMin: Number(courses.find((c: any) => c.id === v)?.duration_min) || t.durationMin || 60,
                 }))} />
             </div>
             <div className="sc-qf"><label>课程时长（分钟）</label>
               <InputNumber min={15} max={240} step={5} precision={0} style={{ width: '100%' }}
                 value={Number(template.durationMin) || 60}
-                onChange={(v) => setTemplate((t) => ({ ...t, durationMin: Number(v) || 60 }))} />
+                onChange={(v: any) => setTemplate((t: any) => ({ ...t, durationMin: Number(v) || 60 }))} />
             </div>
             <div className="sc-qf"><label>教室</label>
               <Select placeholder="选择教室" options={roomOptions} value={template.classroomId}
-                onChange={(v) => setTemplate({ ...template, classroomId: v })} />
+                onChange={(v: any) => setTemplate({ ...template, classroomId: v })} />
             </div>
             <div className="sc-qf"><label>重复</label>
               <Select options={REPEAT_OPTIONS} value={template.repeat || 'none'}
-                onChange={(v) => setTemplate((t) => ({ ...t, repeat: v }))} />
+                onChange={(v: any) => setTemplate((t: any) => ({ ...t, repeat: v }))} />
             </div>
             <div className="sc-qf wide"><label>备注</label>
               <Input placeholder="如：带教材" value={template.remark}
-                onChange={(e) => setTemplate({ ...template, remark: e.target.value })} />
+                onChange={(e: any) => setTemplate({ ...template, remark: e.target.value })} />
             </div>
           </div>
           <div className="sc-quick-actions">
@@ -873,7 +874,7 @@ export default function Schedule({ user }) {
           <Button icon={<RightOutlined />} onClick={() => shift(viewMode === 'day' ? 1 : 7)} title="下一区间" />
           <DatePicker allowClear={false} format="YYYY年M月D日" style={{ width: 158 }}
             value={dayjs(selectedDate)} onChange={jumpTo}
-            disabledDate={(d) => activeSem
+            disabledDate={(d: any) => activeSem
               ? !!d && (d.format('YYYY-MM-DD') < activeSem.start_date || d.format('YYYY-MM-DD') > activeSem.end_date)
               : false} />
         </Space>
@@ -884,14 +885,14 @@ export default function Schedule({ user }) {
         <div className="sc-filters">
           {isAdmin && (
             <Select allowClear showSearch optionFilterProp="label" placeholder="按教师筛选" style={{ width: 190 }} options={teacherOptions}
-              value={filter.teacherId} onChange={(v) => setFilter({ ...filter, teacherId: v })} />
+              value={filter.teacherId} onChange={(v: any) => setFilter({ ...filter, teacherId: v })} />
           )}
-          {!isAdmin && <span className="sc-filter-self">本人课表 · {teachers.find((t) => t.id === myTeacherId)?.name || '我'}</span>}
+          {!isAdmin && <span className="sc-filter-self">本人课表 · {teachers.find((t: any) => t.id === myTeacherId)?.name || '我'}</span>}
           <Select allowClear showSearch optionFilterProp="label" placeholder="按教室筛选" style={{ width: 180 }} options={roomOptions}
-            value={filter.classroomId} onChange={(v) => setFilter({ ...filter, classroomId: v })} />
+            value={filter.classroomId} onChange={(v: any) => setFilter({ ...filter, classroomId: v })} />
           <Select allowClear showSearch optionFilterProp="label" placeholder="按学生筛选" style={{ width: 210 }}
             options={memberOptions} value={filter.studentId}
-            onChange={(v) => setFilter({ ...filter, studentId: v })} />
+            onChange={(v: any) => setFilter({ ...filter, studentId: v })} />
         </div>
         <div className="sc-toolbar-actions">
           <Space size={4}>
@@ -956,14 +957,14 @@ export default function Schedule({ user }) {
         draftDefaults={draftDefaults} defaultDurationMin={Number(template.durationMin) || 60}
         onBlank={openNew} onEdit={openEdit} onMove={handleMove} onResize={handleResize}
         onPreview={previewNew} onPreviewResize={resizePreview} onPreviewCancel={cancelPreview}
-        onDelete={handleDelete} onContext={(lesson, x, y) => setCtx({ lesson, x, y })}
-        onSelectDate={(d) => { setSelectedDate(clampToSem(d)); setFocusTick((t) => t + 1); }}
+        onDelete={handleDelete} onContext={(lesson: any, x: any, y: any) => setCtx({ lesson, x, y })}
+        onSelectDate={(d: any) => { setSelectedDate(clampToSem(d)); setFocusTick((t: any) => t + 1); }}
       />
 
       {/* 右键快捷菜单 */}
       {ctx && (
         <div className="sc-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 160), top: Math.min(ctx.y, window.innerHeight - 130) }}
-          onClick={(e) => e.stopPropagation()}>
+          onClick={(e: any) => e.stopPropagation()}>
           <div className="sc-ctx-title">{ctx.lesson.title || '未命名课程'}</div>
           <button onClick={() => openEdit(ctx.lesson)}>✎ 编辑课程</button>
           <button onClick={() => handleDuplicate(ctx.lesson)}>⧉ 复制课程</button>
@@ -985,7 +986,7 @@ export default function Schedule({ user }) {
         width={520} footer={null} onCancel={() => setSnapshotListOpen(false)}>
         <div className="sc-snapshot-tip">快照保存在本机浏览器，按学期隔离；载入后课表暂时以该快照为准，点「完成编辑」才会写库。</div>
         <div className="sc-snapshot-list">
-          {snapshots.map((s, idx) => (
+          {snapshots.map((s: any, idx: any) => (
             <div className="sc-snapshot-item" key={s.id || idx}>
               <div className="sc-snapshot-meta">
                 <b>快照 {idx + 1}{idx === 0 ? ' · 最新' : ''}</b>
@@ -1019,7 +1020,7 @@ export default function Schedule({ user }) {
           </div>
         ) : (
           <DatePicker.RangePicker className="sc-reset-picker" value={resetRange}
-            onChange={(v) => setResetRange(v)} allowClear={false} style={{ width: '100%' }} />
+            onChange={(v: any) => setResetRange(v)} allowClear={false} style={{ width: '100%' }} />
         )}
       </Modal>
 
@@ -1032,22 +1033,22 @@ export default function Schedule({ user }) {
 
           <div className="sc-settings-group sc-span2">布局</div>
           <div className="sc-form-item sc-toggle"><label>拖拽吸附到 30 分钟网格</label>
-            <Switch checked={settings.snap !== false} onChange={(v) => setSettings({ ...settings, snap: v })} /></div>
+            <Switch checked={settings.snap !== false} onChange={(v: any) => setSettings({ ...settings, snap: v })} /></div>
           <div className="sc-form-item sc-toggle"><label>同一天按教师拆分独立时间线</label>
             <Switch checked={settings.splitByTeacher !== false}
-              onChange={(v) => setSettings({ ...settings, splitByTeacher: v })} /></div>
+              onChange={(v: any) => setSettings({ ...settings, splitByTeacher: v })} /></div>
           <div className="sc-form-item sc-toggle"><label>显示右侧第二时间刻度</label>
             <Switch checked={settings.showRuler !== false}
-              onChange={(v) => setSettings({ ...settings, showRuler: v })} /></div>
+              onChange={(v: any) => setSettings({ ...settings, showRuler: v })} /></div>
           <div className="sc-form-item sc-toggle"><label>紧凑课块（隐藏学生与时间行）</label>
-            <Switch checked={!!settings.dense} onChange={(v) => setSettings({ ...settings, dense: v })} /></div>
+            <Switch checked={!!settings.dense} onChange={(v: any) => setSettings({ ...settings, dense: v })} /></div>
 
           <div className="sc-settings-group sc-span2">显示内容</div>
           <div className="sc-form-item sc-toggle"><label>课块上显示学生姓名</label>
-            <Switch checked={settings.showStudents} onChange={(v) => setSettings({ ...settings, showStudents: v })} /></div>
+            <Switch checked={settings.showStudents} onChange={(v: any) => setSettings({ ...settings, showStudents: v })} /></div>
           <div className="sc-form-item sc-toggle"><label>显示循环 / 状态标记</label>
             <Switch checked={settings.showBadges !== false}
-              onChange={(v) => setSettings({ ...settings, showBadges: v })} /></div>
+              onChange={(v: any) => setSettings({ ...settings, showBadges: v })} /></div>
 
           <div className="sc-form-item sc-span2 sc-hint">
             以上设置保存在本机浏览器；时间范围固定为 7:00–23:00。

@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { Form, Input, Button, Card, Typography, App as AntApp } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
-import { api } from '../api.js';
+import { api } from '../api.ts';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
   const { message } = AntApp.useApp();
   const [loading, setLoading] = useState(false);
 
-  const submit = async (values) => {
+  const submit = async (values: any) => {
     setLoading(true);
     try {
       const data = await api.login(values.username, values.password);
       onLogin(data);
-    } catch (e) {
+    } catch (e: any) {
       message.error(e.message);
     } finally {
       setLoading(false);
