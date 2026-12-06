@@ -6,6 +6,10 @@ import dayjs from 'dayjs';
 import { LESSON_STATUS, REPEAT_OPTIONS, repeatLabel, hhmm, parseTime, toTimeStr, snapHour, weekOf } from './utils.ts';
 import type { AnyRecord, Lesson } from '../types.ts';
 
+const CHECKIN_LABEL: Record<string, string> = {
+  normal: '已打卡', makeup: '已补打卡', student_cancel: '学员取消', teacher_cancel: '教师取消',
+};
+
 type LessonModalProps = {
   open: boolean;
   lesson?: Lesson | null;
@@ -142,8 +146,19 @@ export default function LessonModal({
     >
       {readOnly && (
         <Typography.Paragraph type="secondary" className="sc-form-tip" style={{ marginTop: 0 }}>
-          当前为只读查看模式，点击课表工具栏「编辑课表」后可修改课程。
+          {lesson?.checked
+            ? '本节课程已打卡，时间、课程、教室与学员名单均已锁定，不可修改或删除。需先到「打卡管理」撤销打卡后才能变更。'
+            : '当前为只读查看模式，点击课表工具栏「编辑课表」后可修改课程。'}
         </Typography.Paragraph>
+      )}
+      {lesson?.checked && (
+        <div className="sc-checked-banner">
+          <span className="sc-checked-dot" />
+          打卡状态：已打卡
+          {lesson.checkinType && lesson.checkinType !== 'normal' && `（${CHECKIN_LABEL[lesson.checkinType] || lesson.checkinType}）`}
+          {lesson.checkedAt && ` · ${String(lesson.checkedAt).slice(0, 16).replace('T', ' ')}`}
+          {lesson.checkinNote && ` · ${lesson.checkinNote}`}
+        </div>
       )}
       <div className="sc-form-grid">
         <div className="sc-form-item sc-span2">

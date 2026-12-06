@@ -227,6 +227,28 @@
 /* 最新改动覆盖的旧课：在改动预览期直接从课表移除；取消预览 / 撤销改动后恢复 */
 .sc-block.sc-replaced { display: none; }
 
+/* 已打卡课次：灰色边框/背景，锁定态不显示拖拽光标（内联样式已设灰，这里兜底 hover 等伪态） */
+.sc-block.sc-checked,
+.sc-block.sc-checked:hover {
+  cursor: pointer;
+  border-style: solid;
+  box-shadow: none;
+}
+.sc-block.sc-checked .sc-block-title,
+.sc-block.sc-checked .sc-block-line,
+.sc-block.sc-checked .sc-block-foot { opacity: .85; }
+.sc-checked-banner {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; margin: 0 0 12px; border-radius: 6px;
+  background: #f0f0f0; border: 1px solid #d6d6d6; color: #5f5f5f; font-size: 13px;
+}
+.sc-checked-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #9a9a9a; flex: none;
+}
+.sc-ctx-hint {
+  padding: 4px 12px 6px; color: #8c8578; font-size: 12px; border-bottom: 1px solid #ece8df;
+}
+
 /* 新建弹窗打开期间：画布上保留课程区域轮廓 */
 .sc-draft-outline {
   position: absolute; left: 2px; right: 2px; z-index: 14;

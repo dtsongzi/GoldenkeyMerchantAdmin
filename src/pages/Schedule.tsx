@@ -584,9 +584,9 @@ export default function Schedule({ user }: { user?: User | null }) {
     setEditorKey((k: any) => k + 1);
   };
   const openEdit = (lesson: any) => {
-    // 只读态点击课程弹出「详情」，编辑态才弹出「编辑」表单
+    // 只读态点击课程弹出「详情」；已打卡课次无论编辑态与否都只能看详情（需先撤销打卡才能改）
     setPendingNew(null);
-    setEditor({ lesson, initial: null, readOnly: !editing });
+    setEditor({ lesson, initial: null, readOnly: !editing || !!lesson.checked });
     setEditorKey((k: any) => k + 1);
     setCtx(null);
   };
@@ -742,6 +742,8 @@ export default function Schedule({ user }: { user?: User | null }) {
   };
   // 删除直接生效（课块右上角 × / 右键菜单 / 弹窗内按钮共用）；编辑期内可用「取消编辑」整体回滚
   const handleDelete = async (lesson: any) => {
+    // 已打卡课次前端先拦一道（后端也会拒绝），提示先撤销打卡
+    if (lesson.checked) { message.warning('该课程已打卡，请先撤销打卡后再删除'); return; }
     closeEditor();
     setCtx(null);
     try {
@@ -966,9 +968,18 @@ export default function Schedule({ user }: { user?: User | null }) {
         <div className="sc-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 160), top: Math.min(ctx.y, window.innerHeight - 130) }}
           onClick={(e: any) => e.stopPropagation()}>
           <div className="sc-ctx-title">{ctx.lesson.title || '未命名课程'}</div>
-          <button onClick={() => openEdit(ctx.lesson)}>✎ 编辑课程</button>
-          <button onClick={() => handleDuplicate(ctx.lesson)}>⧉ 复制课程</button>
-          <button className="danger" onClick={() => handleDelete(ctx.lesson)}>✕ 删除课程</button>
+          {ctx.lesson.checked ? (
+            <>
+              <div className="sc-ctx-hint">已打卡，不可修改</div>
+              <button onClick={() => openEdit(ctx.lesson)}>查看课程详情</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => openEdit(ctx.lesson)}>✎ 编辑课程</button>
+              <button onClick={() => handleDuplicate(ctx.lesson)}>⧉ 复制课程</button>
+              <button className="danger" onClick={() => handleDelete(ctx.lesson)}>✕ 删除课程</button>
+            </>
+          )}
         </div>
       )}
 

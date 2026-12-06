@@ -9,21 +9,25 @@ import {
 // 课块用 memo 包裹；所有交互走画布层事件委托 + DOM 直接操作，拖拽时零 React 重渲染
 const LessonBlock = memo(function LessonBlock({
   lesson, top, height, left, width, color, editable, showStudents, compact, replaced,
-  dense, showBadges,
+  dense, showBadges, checked,
 }: any) {
   const [st, en] = timesOf(lesson);
   const students = lesson.students || [];
   const status = LESSON_STATUS.find((s: any) => s.value === lesson.lesson_status);
+  // 已打卡课次整体锁定：灰色边框/背景，且不渲染删除按钮与拖拽手柄（内联样式优先于 CSS 类）
   const style = {
     top, height, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)`,
-    background: color.bg, borderColor: color.border, color: color.text,
+    background: checked ? '#ececec' : color.bg,
+    borderColor: checked ? '#a8a8a8' : color.border,
+    color: checked ? '#7a7a7a' : color.text,
   };
   return (
     <div
-      className={`sc-block${editable ? ' editable' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${replaced ? ' sc-replaced' : ''}`}
+      className={`sc-block${editable && !checked ? ' editable' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${replaced ? ' sc-replaced' : ''}${checked ? ' sc-checked' : ''}`}
       style={style}
       data-id={lesson.id}
-      title={`${hhmm(st)}-${hhmm(en)} ${lesson.title || ''}`}
+      data-checked={checked ? '1' : undefined}
+      title={checked ? `${hhmm(st)}-${hhmm(en)} ${lesson.title || ''}（已打卡，不可修改）` : `${hhmm(st)}-${hhmm(en)} ${lesson.title || ''}`}
     >
       {compact ? (
         <div className="sc-block-compact">
@@ -49,9 +53,9 @@ const LessonBlock = memo(function LessonBlock({
           )}
         </>
       )}
-      {editable && <i className="sc-block-del" data-action="delete" title="删除本节课程（本次编辑内可用「取消编辑」回滚）">×</i>}
-      {editable && <div className="sc-handle top" data-edge="top" title="拖动调整开始时间" />}
-      {editable && <div className="sc-handle bottom" data-edge="bottom" title="拖动调整结束时间" />}
+      {editable && !checked && <i className="sc-block-del" data-action="delete" title="删除本节课程（本次编辑内可用「取消编辑」回滚）">×</i>}
+      {editable && !checked && <div className="sc-handle top" data-edge="top" title="拖动调整开始时间" />}
+      {editable && !checked && <div className="sc-handle bottom" data-edge="bottom" title="拖动调整结束时间" />}
     </div>
   );
 });
@@ -370,7 +374,7 @@ export default function ScheduleCanvas({
 
   // ---------- 拉伸上下边缘 ----------
   const startResize = (e: any, edge: any, lesson: any) => {
-    if (!editable) return;
+    if (!editable || lesson.checked) return; // 已打卡课次禁止改时长
     e.stopPropagation();
     e.preventDefault();
     const el = e.target.closest('.sc-block') as HTMLElement | null;
@@ -438,6 +442,7 @@ export default function ScheduleCanvas({
   // ---------- 拖动课块：跨日期 / 跨泳道 / 改时间，占位预览 ----------
   const startMove = (e: any, lesson: any) => {
     if (!editable || e.button !== 0 || dragRef.current || selRef.current) return;
+    if (lesson.checked) return; // 已打卡课次整体锁定，禁止拖动/改时
     if (e.target.closest?.('[data-action="delete"]')) return;
     if (e.target.dataset?.edge) { startResize(e, e.target.dataset.edge, lesson); return; }
     e.stopPropagation();
@@ -638,12 +643,12 @@ export default function ScheduleCanvas({
             if (!el) return;
             const lesson = lessonsById.get(Number(el.dataset.id));
             if (!lesson) return;
-            // 右上角 ×：仅编辑态可删除（只读态本来也不渲染删除按钮）
+            // 右上角 ×：仅编辑态且未打卡可删除（只读态/已打卡本来也不渲染删除按钮）
             if (e.target.closest?.('[data-action="delete"]')) {
-              if (editable) onDelete?.(lesson);
+              if (editable && !lesson.checked) onDelete?.(lesson);
               return;
             }
-            // 只读态点击也弹出详情框（由 openEdit 按编辑态决定是「详情」还是「编辑」）
+            // 只读态 / 已打卡点击都弹出详情框（由 openEdit 决定是「详情」还是「编辑」）
             onEdit(lesson);
           }}
           onDoubleClick={(e: any) => {
@@ -714,7 +719,8 @@ export default function ScheduleCanvas({
                               showBadges={settings.showBadges !== false}
                               dense={!!settings.dense}
                               compact={(en - st) * HOUR_PX < 44}
-                              replaced={replacedIds?.has(b.id)} />
+                              replaced={replacedIds?.has(b.id)}
+                              checked={!!b.checked} />
                           );
                         })}
                         {previewHere && (
