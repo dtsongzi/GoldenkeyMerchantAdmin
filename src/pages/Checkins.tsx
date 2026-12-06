@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Tabs, Table, Tag, Button, Space, Typography, Card, DatePicker, Select, Statistic, Row, Col,
   Modal, Checkbox, Empty, Spin, App as AntApp,
 } from 'antd';
 import dayjs from 'dayjs';
 import { api, currentUser } from '../api.ts';
+import { CalendarHeat } from '../components/Heat.tsx';
 import type { AnyRecord, User } from '../types.ts';
 
 const todayStr = () => dayjs().format('YYYY-MM-DD');
@@ -24,6 +25,8 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   // 默认按当前学期查课；没有当前学期时退回前后 30 天（与小程序打卡页一致）
   const fallbackRange = () => [dayjs().subtract(30, 'day'), dayjs().add(30, 'day')];
   const [range, setRange] = useState<any>(fallbackRange);
+  const [calendarMonth, setCalendarMonth] = useState(() => dayjs().format('YYYY-MM'));
+  const [activeDate, setActiveDate] = useState('');
   const [teacherId, setTeacherId] = useState(isAdmin ? undefined : (user?.teacherId || undefined));
   const [list, setList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -34,7 +37,12 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   // 课程处理弹窗：四个子动作共用一个「打卡」入口，选中即提交，无二次确认
   const [actionPicker, setActionPicker] = useState<any>({ open: false, row: null, submitting: false });
 
-  const load = (nextRange = range) => {
+  const load = (nextRange = range, resetDate = false) => {
+    if (resetDate) {
+      setActiveDate('');
+      const first = nextRange && nextRange[0];
+      if (first && typeof first.format === 'function') setCalendarMonth(first.format('YYYY-MM'));
+    }
     const q: Record<string, any> = {
       from: nextRange && nextRange[0] ? nextRange[0].format('YYYY-MM-DD') : todayStr(),
       to: nextRange && nextRange[1] ? nextRange[1].format('YYYY-MM-DD') : todayStr(),
@@ -44,6 +52,16 @@ function CheckinPanel({ user, isAdmin, teachers }: {
     api.checkinLessons(q).then(setList).catch((e: any) => { message.error(e.message || '加载失败'); setList([]); })
       .finally(() => setLoading(false));
   };
+
+  // 日历切月：同步收窄查询范围，保证切到没有数据的月份也能拉到该月课程
+  const changeCalendarMonth = (ym: string) => {
+    const first = dayjs(`${ym}-01`);
+    const next = [first.startOf('month'), first.endOf('month')];
+    setCalendarMonth(ym);
+    setRange(next);
+    load(next, true);
+  };
+
   useEffect(() => {
     let alive = true;
     api.currentSemester().then((s: any) => {
@@ -52,14 +70,30 @@ function CheckinPanel({ user, isAdmin, teachers }: {
         ? [dayjs(s.start_date), dayjs(s.end_date)]
         : fallbackRange();
       setRange(r);
-      load(r);
-    }).catch(() => { if (alive) load(range); });
+      load(r, true);
+    }).catch(() => { if (alive) load(range, true); });
     return () => { alive = false; };
     /* eslint-disable-next-line */
   }, [teacherId]);
 
   const studentNames = (r: any) => (r.students || []).map((s: any) => s.name).filter(Boolean);
   const hasStudents = (r: any) => studentNames(r).length > 0;
+
+  // 顶部日历与下方课程表共用同一批已加载课程；取消记录也计入课次，但单独展示打卡数
+  const distribution = useMemo(() => {
+    const map: Record<string, { date: string; count: number; checked: number }> = {};
+    list.forEach((r: any) => {
+      const date = String(r.slot_date || '').slice(0, 10);
+      if (!date) return;
+      if (!map[date]) map[date] = { date, count: 0, checked: 0 };
+      map[date]!.count += 1;
+      if (r.checked) map[date]!.checked += 1;
+    });
+    return Object.keys(map).sort().map((date) => map[date]!);
+  }, [list]);
+  const visibleList = activeDate
+    ? list.filter((r: any) => String(r.slot_date || '').slice(0, 10) === activeDate)
+    : list;
 
   // 打开切换学员弹窗：预选当前名单；已打卡课程锁定，需先撤销
   const openStudentPicker = (row: any) => {
@@ -223,21 +257,26 @@ function CheckinPanel({ user, isAdmin, teachers }: {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        默认展示当前学期内的课程（只读）；可手动调整日期范围。未处理课程的学员名单可点击切换；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：统一点击「打卡」后选择打卡 / 补打卡 / 学员取消 / 教师取消，选中即提交。打卡与补打卡需先绑定学员，学员取消同样需已绑定学员；教师取消无需学员。两种取消只记状态，不扣学员课次。
+        默认展示当前学期内的课程；顶部日历按当前筛选结果统计每天课次与打卡数，点击日期只过滤下方课程表，再次点击取消。未处理课程的学员名单可点击切换；已处理课程名单锁定，需先撤销才能修改。仅当前学期、状态正常的课程可处理：统一点击「打卡」后选择打卡 / 补打卡 / 学员取消 / 教师取消，选中即提交。打卡与补打卡需先绑定学员，学员取消同样需已绑定学员；教师取消无需学员。两种取消只记状态，不扣学员课次。
       </Typography.Paragraph>
+      <Card size="small" title="日期筛选" style={{ marginBottom: 14 }}
+        extra={activeDate ? <Typography.Link onClick={() => setActiveDate('')}>清除日期筛选</Typography.Link> : null}>
+        <CalendarHeat distribution={distribution} selectedDate={activeDate} onSelectDate={setActiveDate}
+          month={calendarMonth} onMonthChange={changeCalendarMonth} />
+      </Card>
       <Card size="small" style={{ marginBottom: 14 }}>
         <Space wrap>
-          <DatePicker.RangePicker value={range} onChange={setRange} allowClear={false} />
+          <DatePicker.RangePicker value={range} onChange={(v: any) => { setRange(v); load(v, true); }} allowClear={false} />
           {isAdmin && (
             <Select style={{ width: 220 }} showSearch optionFilterProp="label" placeholder="全部教师" allowClear value={teacherId}
-              onChange={setTeacherId} options={teachers.map((t: any) => ({ value: t.id, label: t.name }))} />
+              onChange={(v: any) => { setTeacherId(v); load(range, true); }} options={teachers.map((t: any) => ({ value: t.id, label: t.name }))} />
           )}
-          <Button type="primary" onClick={() => load()}>查询</Button>
+          <Button type="primary" onClick={() => load(range, true)}>查询</Button>
         </Space>
       </Card>
-      <Table rowKey="id" dataSource={list} columns={columns} loading={loading} size="small"
+      <Table rowKey="id" dataSource={visibleList} columns={columns} loading={loading} size="small"
         pagination={{ pageSize: 15, showSizeChanger: false }} scroll={{ x: 1000 }}
-        locale={{ emptyText: '所选区间暂无课程' }} />
+        locale={{ emptyText: activeDate ? `${activeDate} 暂无课程` : '所选区间暂无课程' }} />
 
       <Modal
         title="切换学员"
