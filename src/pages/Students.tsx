@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Table, Typography, Card, Button, Modal, Form, InputNumber, Space, Tag, Popconfirm, App as AntApp, DatePicker,
+  Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Space, Tag, Popconfirm, App as AntApp, DatePicker,
 } from 'antd';
 import dayjs from 'dayjs';
 import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined } from '@ant-design/icons';
@@ -48,24 +48,36 @@ export default function Students({ user }: { user?: User | null }) {
 
   const openLessonEdit = (memberId: any, r: any) => {
     setLessonEdit({ memberId, courseId: r.course_id, record: r });
+    const unlimited = Number(r.unlimited_lessons) === 1;
     form.setFieldsValue({
-      total_lessons: r.total_lessons, used_lessons: r.used_lessons,
+      // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
+      ...(unlimited ? {} : { total_lessons: r.total_lessons }),
+      used_lessons: r.used_lessons,
       valid_until: r.valid_until ? dayjs(r.valid_until) : null,
     });
   };
   const saveLesson = async () => {
     const v = await form.validateFields();
-    const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    const unlimited = Number(lessonEdit.record.unlimited_lessons) === 1;
+    const used = Number(v.used_lessons);
     const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
-    if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
-      message.warning('课次数须为非负整数');
+    if (!Number.isInteger(used) || used < 0) {
+      message.warning('已上课次数须为非负整数');
       return;
     }
-    if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
+    let total: number | undefined;
+    if (!unlimited) {
+      total = Number(v.total_lessons);
+      if (!Number.isInteger(total) || total < 0) {
+        message.warning('总课次数须为非负整数');
+        return;
+      }
+      if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
+    }
     setSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.memberId, lessonEdit.courseId, {
-        total_lessons: total, used_lessons: used, valid_until: validUntil,
+        ...(unlimited ? {} : { total_lessons: total }), used_lessons: used, valid_until: validUntil,
       });
       setHours((prev: any) => ({
         ...prev,
@@ -207,15 +219,19 @@ export default function Students({ user }: { user?: User | null }) {
               学员：{lessonEdit.record.member_name || ''} ｜ 课程：{lessonEdit.record.course_title || ''}
             </Typography.Paragraph>
             <Form form={form} layout="vertical" preserve={false}>
-              <Form.Item name="total_lessons" label="总课次数" rules={[
-                { required: true, message: '请输入总课次数' },
-                { validator: (_: any, v: any) => {
-                  if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
-                  return Promise.reject(new Error('总课次数须为非负整数'));
-                } },
-              ]}>
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
+              {Number(lessonEdit.record.unlimited_lessons) === 1 ? (
+                <Form.Item label="总课次数"><Input value="不限" disabled style={{ width: '100%' }} /></Form.Item>
+              ) : (
+                <Form.Item name="total_lessons" label="总课次数" rules={[
+                  { required: true, message: '请输入总课次数' },
+                  { validator: (_: any, v: any) => {
+                    if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
+                    return Promise.reject(new Error('总课次数须为非负整数'));
+                  } },
+                ]}>
+                  <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+                </Form.Item>
+              )}
               <Form.Item name="used_lessons" label="已上课次数" rules={[
                 { required: true, message: '请输入已上课次数' },
                 { validator: (_: any, v: any) => {

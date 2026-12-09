@@ -172,25 +172,37 @@ export default function Courses({ user }: { user?: User | null }) {
 
   const openLessonEdit = (courseId: any, s: any) => {
     setLessonEdit({ courseId, record: s });
+    const unlimited = Number(s.unlimited_lessons) === 1;
     lessonForm.setFieldsValue({
-      total_lessons: Number(s.total_lessons || 0),
+      // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
+      ...(unlimited ? {} : { total_lessons: Number(s.total_lessons || 0) }),
       used_lessons: Number(s.used_lessons || 0),
       valid_until: s.valid_until ? dayjs(s.valid_until) : null,
     });
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
-    const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    const unlimited = Number(lessonEdit.record.unlimited_lessons) === 1;
+    const used = Number(v.used_lessons);
     const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
-    if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
-      message.warning('课次数须为非负整数');
+    if (!Number.isInteger(used) || used < 0) {
+      message.warning('已上课次数须为非负整数');
       return;
     }
-    if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
+    let total: number | undefined;
+    if (!unlimited) {
+      total = Number(v.total_lessons);
+      if (!Number.isInteger(total) || total < 0) {
+        message.warning('总课次数须为非负整数');
+        return;
+      }
+      if (used > total) { message.warning('已上课次数不能大于总课次数'); return; }
+    }
     setLessonSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
-        total_lessons: total, used_lessons: used, valid_until: validUntil,
+        ...(unlimited ? {} : { total_lessons: total }),
+        used_lessons: used, valid_until: validUntil,
       });
       setDetail((prev: any) => ({
         ...prev,
@@ -380,12 +392,16 @@ export default function Courses({ user }: { user?: User | null }) {
         onOk={saveLesson} onCancel={() => setLessonEdit(null)} forceRender
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          总课次由报名时课程默认课次初始化；已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
+          总课次由报名时课程默认课次初始化；不限课次的课程不限制总课次数，只受有效期约束。已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
-          <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>
-            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-          </Form.Item>
+          {Number(lessonEdit?.record?.unlimited_lessons) === 1 ? (
+            <Form.Item label="总课次数"><Input value="不限" disabled style={{ width: '100%' }} /></Form.Item>
+          ) : (
+            <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>
+              <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
           <Form.Item label="已上课次数" name="used_lessons" rules={[{ required: true, message: '请输入已上课次数' }, nonNegativeInt('已上课次数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
