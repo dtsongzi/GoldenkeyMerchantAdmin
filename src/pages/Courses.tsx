@@ -24,7 +24,7 @@ const VALID_MONTH_OPTIONS = [
   { value: 3, label: '3 个月' },
   { value: 6, label: '半年' }, { value: 12, label: '一年' }, { value: 24, label: '两年' },
 ];
-const validMonthsText = (v: any) => VALID_MONTH_OPTIONS.find((o: any) => o.value === Number(v || 0))?.label || `${v || 0} 个月`;
+const validMonthsText = (v: any) => VALID_MONTH_OPTIONS.find((o: any) => o.value === Number(v || 0))?.label || '未设置';
 const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
 // 课次台账口径在课程管理 / 学生管理保持一致：不限课时显示「不限」，有效期未设置显示「不限」
 const totalText = (v: any, unlimited: any) => (Number(unlimited) === 1 ? '不限' : Number(v || 0));
