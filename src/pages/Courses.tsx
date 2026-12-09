@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Typography, Card, App as AntApp,
+  Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Radio, Space, Typography, Card, App as AntApp,
   Upload, Image as AntImage, DatePicker,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -9,14 +9,22 @@ import { api, currentUser } from '../api.ts';
 import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.tsx';
 import type { User } from '../types.ts';
 
-const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0, teacher_id: undefined, status: 1, sort: 0 };
-const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, total_lessons: 0, unlimited_lessons: 0, valid_months: 0 };
+// 课程限额类型二选一：time 限课时不限课次 / lessons 限课次不限课时
+const COURSE_TYPES = [
+  { value: 'time', label: '限课时不限课次' },
+  { value: 'lessons', label: '限课次不限课时' },
+];
+const courseTypeOf = (c: any) => c?.course_type || (Number(c?.unlimited_lessons) === 1 ? 'time' : 'lessons');
+const courseTypeLabel = (t: any) => COURSE_TYPES.find((o) => o.value === t)?.label || '限课次不限课时';
+const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, course_type: 'lessons', total_lessons: 0, valid_months: 0, teacher_id: undefined, status: 1, sort: 0 };
+const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, course_type: 'lessons', total_lessons: 0, valid_months: 0 };
 // 只回填 Form 中实际注册的字段，避免 setFieldsValue 传入未注册字段
-const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'total_lessons', 'unlimited_lessons', 'valid_months', 'description', 'cover_image', 'photos', 'status', 'sort'];
+const FORM_KEYS = ['title', 'category', 'teacher_id', 'duration_min', 'course_type', 'total_lessons', 'valid_months', 'description', 'cover_image', 'photos', 'status', 'sort'];
 const VALID_MONTH_OPTIONS = [
-  { value: 0, label: '不限' }, { value: 3, label: '3 个月' },
+  { value: 3, label: '3 个月' },
   { value: 6, label: '半年' }, { value: 12, label: '一年' }, { value: 24, label: '两年' },
 ];
+const validMonthsText = (v: any) => VALID_MONTH_OPTIONS.find((o: any) => o.value === Number(v || 0))?.label || `${v || 0} 个月`;
 const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
 // 课次台账口径在课程管理 / 学生管理保持一致：不限课时显示「不限」，有效期未设置显示「不限」
 const totalText = (v: any, unlimited: any) => (Number(unlimited) === 1 ? '不限' : Number(v || 0));
@@ -82,7 +90,8 @@ export default function Courses({ user }: { user?: User | null }) {
   const [form] = Form.useForm();
   const watchedDuration = Form.useWatch('duration_min', form);
   const watchedLessons = Form.useWatch('total_lessons', form);
-  const totalHours = calcCourseHours(watchedDuration, watchedLessons);
+  const watchedType = Form.useWatch('course_type', form);
+  const totalHours = watchedType === 'time' ? 0 : calcCourseHours(watchedDuration, watchedLessons);
   const [saving, setSaving] = useState(false);
   const [actingId, setActingId] = useState<any>(null);
   // 在读学员课次设置
@@ -97,8 +106,10 @@ export default function Courses({ user }: { user?: User | null }) {
   useEffect(() => { load(); api.teachers().then(setTeachers).catch(() => {}); }, []);
 
   useEffect(() => {
-    if (editing?.values) form.setFieldsValue(pickFormValues(editing.values));
-    else form.resetFields();
+    if (editing?.values) {
+      const v = editing.values;
+      form.setFieldsValue({ ...pickFormValues(v), course_type: courseTypeOf(v) });
+    } else form.resetFields();
   }, [editing, form]);
 
   const toggle = async (expanded: any, record: any) => {
@@ -115,27 +126,30 @@ export default function Courses({ user }: { user?: User | null }) {
 
   const save = async () => {
     const values = await form.validateFields();
+    const type = values.course_type === 'time' ? 'time' : 'lessons';
+    const lessons = type === 'time' ? 0 : Number(values.total_lessons || 0);
     // 表单校验之外再做一次提交前兜底，防止负数课次数写库
-    const nums = [values.total_lessons, values.duration_min, values.sort];
+    const nums = [lessons, values.duration_min, values.sort];
     if (nums.some((n: any) => n != null && (!Number.isFinite(Number(n)) || Number(n) < 0))) {
       message.warning('课次数、时长和排序均不能为负数');
       return;
     }
-    const hours = calcCourseHours(values.duration_min, values.total_lessons);
+    if (type === 'time' && !VALID_MONTH_OPTIONS.some((o: any) => o.value === Number(values.valid_months))) {
+      message.warning('请选择课程有效期');
+      return;
+    }
+    const hours = calcCourseHours(values.duration_min, lessons);
+    const limits = { course_type: type, total_lessons: lessons,
+      unlimited_lessons: type === 'time' ? 1 : 0,
+      valid_months: type === 'time' ? Number(values.valid_months) : 0, hours };
     setSaving(true);
     try {
       const body = isAdmin
-        ? { ...values, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0),
-            unlimited_lessons: values.unlimited_lessons ? 1 : 0,
-            valid_months: Number(values.valid_months || 0), hours,
+        ? { ...values, ...limits, teacher_id: values.teacher_id || null, duration_min: Number(values.duration_min),
             status: Number(values.status), sort: Number(values.sort || 0) }
         : { title: values.title, category: values.category, description: values.description,
             cover_image: values.cover_image, photos: JSON.stringify(parsePhotos(values.photos)),
-            duration_min: Number(values.duration_min),
-            total_lessons: Number(values.total_lessons || 0),
-            unlimited_lessons: values.unlimited_lessons ? 1 : 0,
-            valid_months: Number(values.valid_months || 0), hours };
+            duration_min: Number(values.duration_min), ...limits };
       if (isAdmin) {
         if (editing.id) await api.updateCourse(editing.id, body);
         else await api.createCourse(body);
@@ -172,7 +186,7 @@ export default function Courses({ user }: { user?: User | null }) {
 
   const openLessonEdit = (courseId: any, s: any) => {
     setLessonEdit({ courseId, record: s });
-    const unlimited = Number(s.unlimited_lessons) === 1;
+    const unlimited = s.course_type === 'time' || Number(s.unlimited_lessons) === 1;
     lessonForm.setFieldsValue({
       // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
       ...(unlimited ? {} : { total_lessons: Number(s.total_lessons || 0) }),
@@ -182,7 +196,7 @@ export default function Courses({ user }: { user?: User | null }) {
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
-    const unlimited = Number(lessonEdit.record.unlimited_lessons) === 1;
+    const unlimited = lessonEdit.record.course_type === 'time' || Number(lessonEdit.record.unlimited_lessons) === 1;
     const used = Number(v.used_lessons);
     const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(used) || used < 0) {
@@ -235,8 +249,9 @@ export default function Courses({ user }: { user?: User | null }) {
     { title: '分类', dataIndex: 'category', key: 'category' },
     { title: '教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v: any) => v || '-' },
     { title: '单次时长', dataIndex: 'duration_min', key: 'duration_min', render: (v: any) => `${v} 分钟` },
-    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, c: any) => remainingText(v, c.unlimited_lessons) },
-    { title: '有效期', dataIndex: 'valid_months', key: 'valid_months', render: (v: any) => VALID_MONTH_OPTIONS.find((o: any) => o.value === Number(v || 0))?.label || '不限' },
+    { title: '课程类型', key: 'course_type', render: (_: any, c: any) => <Tag color={courseTypeOf(c) === 'time' ? 'purple' : 'blue'}>{courseTypeLabel(courseTypeOf(c))}</Tag> },
+    { title: '默认课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, c: any) => (courseTypeOf(c) === 'time' ? '不限' : Number(v || 0)) },
+    { title: '有效期', dataIndex: 'valid_months', key: 'valid_months', render: (v: any, c: any) => (courseTypeOf(c) === 'lessons' ? '不限' : validMonthsText(v)) },
     { title: '总时长(h)', dataIndex: 'hours', key: 'hours', render: (v: any) => Number(v || 0) },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s: any) => <StatusTag s={s} /> },
     {
@@ -354,15 +369,21 @@ export default function Courses({ user }: { user?: User | null }) {
           <Form.Item label="单次时长（分钟）" name="duration_min" rules={[{ required: true, message: '请输入时长' }, nonNegativeNumber('时长')]}>
             <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="默认总课次数" name="total_lessons" rules={[nonNegativeInt('总课次数')]} extra="学生报名该课程时的默认总课次数；与学期无关，可在学生管理里单独调整">
-            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+          <Form.Item label="课程类型" name="course_type" rules={[{ required: true, message: '请选择课程类型' }]}
+            extra="课程只分两种：限课时按有效期约束、不限课次；限课次按总课次约束、不设有效期">
+            <Radio.Group optionType="button" buttonStyle="solid" options={COURSE_TYPES} />
           </Form.Item>
-          <Form.Item label="不限课时" name="unlimited_lessons" valuePropName="checked" extra="开启后学员剩余课时显示「不限」，预约不再按课次限制（仍受有效期约束）">
-            <Switch checkedChildren="不限" unCheckedChildren="限制" />
-          </Form.Item>
-          <Form.Item label="有效期" name="valid_months" extra="报名审核通过时写入学员台账，到期后不能再预约；已有学员台账保持原值">
-            <Select options={VALID_MONTH_OPTIONS} />
-          </Form.Item>
+          {watchedType === 'time' ? (
+            <Form.Item label="有效期" name="valid_months" rules={[{ required: true, message: '请选择有效期' }]}
+              extra="报名审核通过日的次日开始计算；到期后不能再预约，课次不限">
+              <Select options={VALID_MONTH_OPTIONS} placeholder="请选择有效期" />
+            </Form.Item>
+          ) : (
+            <Form.Item label="默认总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}
+              extra="学员报名时的默认总课次数；不限有效期，可在学生管理里单独调整">
+              <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
           <Form.Item label="课程总时长（小时）" extra="由单次时长 × 默认总课次数自动计算，仅供教师统计总体授课时长，不作为学员课次口径">
             <InputNumber value={totalHours} readOnly disabled precision={2} style={{ width: '100%' }} />
           </Form.Item>
@@ -395,7 +416,7 @@ export default function Courses({ user }: { user?: User | null }) {
           总课次由报名时课程默认课次初始化；不限课次的课程不限制总课次数，只受有效期约束。已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
-          {Number(lessonEdit?.record?.unlimited_lessons) === 1 ? (
+          {lessonEdit?.record?.course_type === 'time' || Number(lessonEdit?.record?.unlimited_lessons) === 1 ? (
             <Form.Item label="总课次数"><Input value="不限" disabled style={{ width: '100%' }} /></Form.Item>
           ) : (
             <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>
