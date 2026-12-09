@@ -274,7 +274,7 @@ export default function Push() {
                   <Input
                     value={configDraft[t.key]?.templateId || ''}
                     onChange={(e: any) => setConfigValue(t.key, 'templateId', e.target.value)}
-                    placeholder="例如：G1zqbS90A2EXxOjEuxV89j_N5QjijASCsDypAodFXrw"
+                    placeholder="例如：w0WCcV9wAOnvYkpPz8jyZ5AcRW2QHaqBlPXJvFirHM8"
                   />
                 </div>
                 {(t.configFields || []).map((f: any) => (
@@ -283,7 +283,7 @@ export default function Push() {
                     <Input
                       value={configDraft[t.key]?.fields?.[f.name] || ''}
                       onChange={(e: any) => setConfigValue(t.key, f.name, e.target.value)}
-                      placeholder={`请输入模板占位键，例如 ${f.type === 'time' ? 'time19' : 'thing5'}`}
+                      placeholder={`请输入模板占位键，例如 ${f.type === 'time' ? 'time19' : 'thing21'}`}
                     />
                   </div>
                 ))}
