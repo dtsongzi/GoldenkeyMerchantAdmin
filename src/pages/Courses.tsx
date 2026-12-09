@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   Table, Tag, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Typography, Card, App as AntApp,
-  Upload, Image as AntImage,
+  Upload, Image as AntImage, DatePicker,
 } from 'antd';
+import dayjs from 'dayjs';
 import { PlusOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.ts';
 import { compressToDataUrl, PhotoPicker, parsePhotos } from '../components/teacherImages.tsx';
@@ -17,6 +18,9 @@ const VALID_MONTH_OPTIONS = [
   { value: 6, label: '半年' }, { value: 12, label: '一年' }, { value: 24, label: '两年' },
 ];
 const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
+// 课次台账口径在课程管理 / 学生管理保持一致：不限课时显示「不限」，有效期未设置显示「不限」
+const totalText = (v: any, unlimited: any) => (Number(unlimited) === 1 ? '不限' : Number(v || 0));
+const validUntilText = (v: any) => v || '不限';
 // 课次数 / 时长统一校验为非负，避免手动输入负数或小数
 const nonNegativeInt = (label: any) => ({ validator: (_: any, v: any) => (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负整数`))) });
 const nonNegativeNumber = (label: any) => ({ validator: (_: any, v: any) => (v == null || (Number.isFinite(Number(v)) && Number(v) >= 0) ? Promise.resolve() : Promise.reject(new Error(`${label}须为非负数`))) });
@@ -171,11 +175,13 @@ export default function Courses({ user }: { user?: User | null }) {
     lessonForm.setFieldsValue({
       total_lessons: Number(s.total_lessons || 0),
       used_lessons: Number(s.used_lessons || 0),
+      valid_until: s.valid_until ? dayjs(s.valid_until) : null,
     });
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
     const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
       message.warning('课次数须为非负整数');
       return;
@@ -184,7 +190,7 @@ export default function Courses({ user }: { user?: User | null }) {
     setLessonSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
-        total_lessons: total, used_lessons: used,
+        total_lessons: total, used_lessons: used, valid_until: validUntil,
       });
       setDetail((prev: any) => ({
         ...prev,
@@ -194,7 +200,7 @@ export default function Courses({ user }: { user?: User | null }) {
             s.id === lessonEdit.record.id ? { ...s, ...updated } : s),
         },
       }));
-      message.success('课次数已更新');
+      message.success('课次数与有效期已更新');
       setLessonEdit(null);
     } catch (e: any) { message.error(e.message); }
     finally { setLessonSaving(false); }
@@ -244,10 +250,10 @@ export default function Courses({ user }: { user?: User | null }) {
       { title: '学员', dataIndex: 'name' },
       { title: '手机号', dataIndex: 'phone', render: (v: any) => v || '-' },
       { title: '排课课次', dataIndex: 'bookings', render: (v: any) => Number(v || 0) },
-      { title: '总课次', dataIndex: 'total_lessons', render: (v: any) => Number(v || 0) },
+      { title: '总课次', dataIndex: 'total_lessons', render: (v: any, s: any) => totalText(v, s.unlimited_lessons) },
       { title: '已上课次', dataIndex: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
       { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v: any, s: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, s.unlimited_lessons)}</b> },
-      { title: '有效期至', dataIndex: 'valid_until', render: (v: any) => v || '不限' },
+      { title: '有效期至', dataIndex: 'valid_until', render: (v: any) => validUntilText(v) },
       {
         title: '操作', key: 'lesson_op',
         render: (_: any, s: any) => (
@@ -369,12 +375,12 @@ export default function Courses({ user }: { user?: User | null }) {
 
       <Modal
         open={!!lessonEdit}
-        title={lessonEdit ? `设置课次 · ${lessonEdit.record.name || '学员'}` : '设置课次'}
+        title={lessonEdit ? `设置课次与有效期 · ${lessonEdit.record.name || '学员'}` : '设置课次与有效期'}
         okText="保存" cancelText="取消" confirmLoading={lessonSaving}
         onOk={saveLesson} onCancel={() => setLessonEdit(null)} forceRender
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          总课次由报名时课程默认课次初始化；已上课次在教师打卡后自动 +1，这里可手动修正。
+          总课次由报名时课程默认课次初始化；已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
           <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>
@@ -382,6 +388,9 @@ export default function Courses({ user }: { user?: User | null }) {
           </Form.Item>
           <Form.Item label="已上课次数" name="used_lessons" rules={[{ required: true, message: '请输入已上课次数' }, nonNegativeInt('已上课次数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="有效期截止日期" name="valid_until" extra="不限课次的课程可手动指定；留空则自动计算，清空表示不再使用手动日期">
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear placeholder="自动计算" />
           </Form.Item>
         </Form>
       </Modal>

@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
-  Table, Typography, Card, Button, Modal, Form, InputNumber, Space, Tag, Popconfirm, App as AntApp,
+  Table, Typography, Card, Button, Modal, Form, InputNumber, Space, Tag, Popconfirm, App as AntApp, DatePicker,
 } from 'antd';
+import dayjs from 'dayjs';
 import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.ts';
 import type { User } from '../types.ts';
+
+// 与课程管理保持同一口径：不限课时显示「不限」，未设置有效期显示「不限」
+const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
+const totalText = (v: any, unlimited: any) => (Number(unlimited) === 1 ? '不限' : Number(v || 0));
+const validUntilText = (v: any) => v || '不限';
 
 export default function Students({ user }: { user?: User | null }) {
   const { message } = AntApp.useApp();
@@ -42,11 +48,15 @@ export default function Students({ user }: { user?: User | null }) {
 
   const openLessonEdit = (memberId: any, r: any) => {
     setLessonEdit({ memberId, courseId: r.course_id, record: r });
-    form.setFieldsValue({ total_lessons: r.total_lessons, used_lessons: r.used_lessons });
+    form.setFieldsValue({
+      total_lessons: r.total_lessons, used_lessons: r.used_lessons,
+      valid_until: r.valid_until ? dayjs(r.valid_until) : null,
+    });
   };
   const saveLesson = async () => {
     const v = await form.validateFields();
     const total = Number(v.total_lessons), used = Number(v.used_lessons);
+    const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(total) || !Number.isInteger(used) || total < 0 || used < 0) {
       message.warning('课次数须为非负整数');
       return;
@@ -55,14 +65,14 @@ export default function Students({ user }: { user?: User | null }) {
     setSaving(true);
     try {
       const updated = await api.updateCourseHours(lessonEdit.memberId, lessonEdit.courseId, {
-        total_lessons: total, used_lessons: used,
+        total_lessons: total, used_lessons: used, valid_until: validUntil,
       });
       setHours((prev: any) => ({
         ...prev,
         [lessonEdit.memberId]: (prev[lessonEdit.memberId] || []).map((x: any) =>
           x.course_id === lessonEdit.courseId ? { ...x, ...updated } : x),
       }));
-      message.success('课次数已更新');
+      message.success('课次数与有效期已更新');
       setLessonEdit(null);
     } catch (e: any) { message.error(e.message); }
     finally { setSaving(false); }
@@ -122,9 +132,10 @@ export default function Students({ user }: { user?: User | null }) {
   const hourCols = (memberId: any) => [
     { title: '课程', dataIndex: 'course_title', key: 'course_title' },
     { title: '授课教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v: any) => v || '-' },
-    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any) => Number(v || 0) },
+    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, r: any) => totalText(v, r.unlimited_lessons) },
     { title: '已上课次', dataIndex: 'used_lessons', key: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v: any) => <b style={{ color: '#a8843a' }}>{Number(v || 0)}</b> },
+    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v: any, r: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, r.unlimited_lessons)}</b> },
+    { title: '有效期至', dataIndex: 'valid_until', key: 'valid_until', render: (v: any) => validUntilText(v) },
     { title: '操作', key: 'op', render: (_: any, r: any) => (
       <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openLessonEdit(memberId, r)}>修改课次</Button>
     ) },
@@ -145,7 +156,7 @@ export default function Students({ user }: { user?: User | null }) {
         <div className="detail-sec">
           <Space align="center" size={8}><b>课程课次台账</b><Tag color="blue">单位：课次</Tag></Space>
           <Typography.Paragraph type="secondary" style={{ margin: '6px 0 10px' }}>
-            报名通过时按课程默认课次数初始化；每次上课打卡后已上课次 +1。管理员 / 教师可手动修改。总时长仅供教师统计。
+            报名通过时按课程默认课次数初始化；每次上课打卡后已上课次 +1。有效期未手动设置时，按报名通过日的次日与课程有效期月数自动计算。管理员 / 教师可手动修改。总时长仅供教师统计。
           </Typography.Paragraph>
           {rows.length
             ? <Table size="small" className="sub-table" rowKey="id" pagination={false} dataSource={rows} columns={hourCols(record.id)} />
@@ -188,7 +199,7 @@ export default function Students({ user }: { user?: User | null }) {
         />
       </Card>
 
-      <Modal open={!!lessonEdit} title="修改学生课次数" onCancel={() => setLessonEdit(null)}
+      <Modal open={!!lessonEdit} title="修改学生课次与有效期" onCancel={() => setLessonEdit(null)}
         onOk={saveLesson} okText="保存" cancelText="取消" confirmLoading={saving} destroyOnClose>
         {lessonEdit && (
           <>
@@ -211,8 +222,11 @@ export default function Students({ user }: { user?: User | null }) {
                   if (v == null || (Number.isInteger(Number(v)) && Number(v) >= 0)) return Promise.resolve();
                   return Promise.reject(new Error('已上课次数须为非负整数'));
                 } },
-              ]} extra="剩余课次 = 总课次 - 已上课次">
+              ]} extra="剩余课次 = 总课次 - 已上课次；不限课时显示「不限」">
                 <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item name="valid_until" label="有效期截止日期" extra="留空则按报名审核通过日的次日 + 课程有效期月数自动计算；清空表示不再使用手动日期">
+                <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear placeholder="自动计算" />
               </Form.Item>
             </Form>
           </>
