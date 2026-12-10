@@ -1,12 +1,73 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Card, Row, Col, Select, Input, Button, Space, Tag, Alert, Table, Checkbox, App as AntApp, Typography,
+  Card, Row, Col, Select, Input, AutoComplete, Button, Space, Tag, Alert, Table, Checkbox, App as AntApp, Typography,
   Modal, Tabs,
 } from 'antd';
 import { SendOutlined, ReloadOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons';
 import { api, currentUser } from '../api.ts';
 
 const { Text, Paragraph } = Typography;
+
+const HISTORY_KEY = 'gk_push_field_history_v1';
+const HISTORY_LIMIT = 8;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const dayText = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+// 常用上课时间快捷项：与微信 time 占位要求一致（YYYY-MM-DD HH:mm）。
+function quickTimeValues(): string[] {
+  const now = new Date();
+  const today = dayText(now);
+  const tomorrow = dayText(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  return [`${today} 07:00`, `${today} 22:00`, `${tomorrow} 07:00`, `${tomorrow} 22:00`];
+}
+
+function uniqueText(values: any[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    const v = String(raw ?? '').trim();
+    if (v && !seen.has(v)) { seen.add(v); out.push(v); }
+  }
+  return out;
+}
+
+function readHistory(): Record<string, string[]> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (Array.isArray(value)) out[key] = uniqueText(value).slice(0, HISTORY_LIMIT);
+    }
+    return out;
+  } catch { return {}; }
+}
+
+// 从现有课程 / 教师 / 教室 / 课次中提取可选值；字段输入仍可自由填写。
+function buildSuggestions(courses: any[], teacherRows: any[], rooms: any[], lessons: any[]): Record<string, string[]> {
+  return {
+    course: uniqueText([
+      ...courses.map((c: any) => c?.title),
+      ...lessons.map((l: any) => l?.title),
+    ]),
+    time: uniqueText([
+      ...lessons.map((l: any) => (l?.slot_date && l?.start_time
+        ? `${l.slot_date} ${String(l.start_time).slice(0, 5)}` : '')),
+      ...quickTimeValues(),
+    ]),
+    place: uniqueText([
+      ...rooms.map((r: any) => r?.name),
+      ...lessons.map((l: any) => l?.classroom_name),
+    ]),
+    teacher: uniqueText([
+      ...teacherRows.map((t: any) => t?.name),
+      ...lessons.map((l: any) => l?.teacher_name),
+    ]),
+    duration: uniqueText(courses.map((c: any) => (c?.duration_min ? `${c.duration_min}分钟` : ''))),
+    detail: uniqueText(['请准时到课', '请提前10分钟到场']),
+  };
+}
 
 export default function Push() {
   const { message, modal } = AntApp.useApp();
@@ -21,16 +82,25 @@ export default function Push() {
   const [result, setResult] = useState<any>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [configDraft, setConfigDraft] = useState<any>({});
+  const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
+  const [history, setHistory] = useState<Record<string, string[]>>(() => readHistory());
   const isAdmin = currentUser()?.role === 'admin';
 
   const load = async () => {
     setLoading(true);
-    const [ts, ss] = await Promise.all([
+    const from = dayText(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+    const to = dayText(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000));
+    const [ts, ss, cs, teacherRows, rooms, lessonRows] = await Promise.all([
       api.pushTemplates().catch(() => []),
       api.pushStudents().catch(() => []),
+      (isAdmin ? api.listCourses() : api.teacherCourses()).catch(() => []),
+      api.teachers().catch(() => []),
+      api.classrooms().catch(() => []),
+      api.lessons({ from, to }).catch(() => []),
     ]);
     setTemplates(ts || []);
     setStudents(ss || []);
+    setSuggestions(buildSuggestions(cs || [], teacherRows || [], rooms || [], lessonRows || []));
     if (!templateKey && ts && ts.length) setTemplateKey(ts[0].key);
     setLoading(false);
   };
@@ -44,6 +114,27 @@ export default function Push() {
   useEffect(() => {
     setFieldValues(Object.fromEntries(fields.map((f: any) => [f.name, ''])));
   }, [templateKey, fieldSignature]);
+
+  const setFieldValue = (name: any, value: any) => {
+    setFieldValues((prev: any) => ({ ...prev, [name]: value ?? '' }));
+  };
+
+  // 现有值优先展示，最近手动填过的值跟在后面；仍可直接输入任意内容。
+  const fieldOptions = (f: any) => uniqueText([
+    ...(suggestions[f.name] || []),
+    ...(history[f.name] || []),
+  ]).slice(0, 30).map((v) => ({ value: v, label: v }));
+
+  const saveHistory = (values: Record<string, any>) => {
+    const next = { ...history };
+    for (const [name, value] of Object.entries(values)) {
+      const v = String(value ?? '').trim();
+      if (!v) continue;
+      next[name] = uniqueText([v, ...(next[name] || [])]).slice(0, HISTORY_LIMIT);
+    }
+    setHistory(next);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* 隐私模式下不阻断发送 */ }
+  };
 
   const title = String(fieldValues.course || fields.map((f: any) => fieldValues[f.name]).find(Boolean) || '').trim();
   const filtered = useMemo(() => {
@@ -132,6 +223,7 @@ export default function Push() {
         setSending(true);
         try {
           const r = await api.sendPush({ memberIds: selected, templateKey, fields: payload });
+          saveHistory(payload);
           setResult(r);
           if (r.wxFailed && r.wxReasons?.length) {
             message.warning(`站内消息已发送 ${r.total} 人；微信未送达 ${r.wxFailed} 人：${r.wxReasons.join('；')}`);
@@ -192,24 +284,18 @@ export default function Push() {
                       {f.type === 'time' ? '格式：2026-12-06 10:00' : `最多 ${f.maxLength} 字`}
                     </Text>
                   </Space>
-                  {f.name === 'detail' ? (
-                    <Input.TextArea
-                      value={fieldValues[f.name] || ''}
-                      onChange={(e: any) => setFieldValues((prev: any) => ({ ...prev, [f.name]: e.target.value }))}
-                      rows={2}
-                      maxLength={f.maxLength || undefined}
-                      showCount={!!f.maxLength}
-                      placeholder={`请输入${f.label}，将显示在微信「${f.code}」位置`}
-                    />
-                  ) : (
-                    <Input
-                      value={fieldValues[f.name] || ''}
-                      onChange={(e: any) => setFieldValues((prev: any) => ({ ...prev, [f.name]: e.target.value }))}
-                      maxLength={f.maxLength || undefined}
-                      showCount={!!f.maxLength}
-                      placeholder={`请输入${f.label}，将显示在微信「${f.code}」位置`}
-                    />
-                  )}
+                  <AutoComplete
+                    value={fieldValues[f.name] || ''}
+                    onChange={(v: any) => setFieldValue(f.name, v)}
+                    options={fieldOptions(f)}
+                    placeholder={`输入或选择${f.label}，将显示在微信「${f.code}」位置`}
+                    allowClear
+                    listHeight={220}
+                    popupMatchSelectWidth={false}
+                    style={{ width: '100%' }}
+                  >
+                    <Input maxLength={f.maxLength || undefined} showCount={!!f.maxLength} />
+                  </AutoComplete>
                 </div>
               )) : (
                 <Alert
@@ -220,7 +306,7 @@ export default function Push() {
               )}
 
               <Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>
-                每个输入框与右侧占位键一一对应；服务端不做默认值填充，也不会静默截断，超过 20 字请自行精简。
+                每个输入框与右侧占位键一一对应；课程、教师、教室、上课时间等可从下拉选择已有值，也可直接输入，发送过的值会记住供下次选用。服务端不做默认值填充，也不会静默截断，超过 20 字请自行精简。
               </Paragraph>
 
               {result && (
