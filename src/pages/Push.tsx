@@ -129,7 +129,6 @@ export default function Push() {
           const r = await api.sendPush({ memberIds: selected, templateKey, fields: payload });
           setResult(r);
           message.success(`已发送 ${r.total} 名学员${r.wxSent ? `，微信送达 ${r.wxSent} 人` : ''}`);
-          setFieldValues(Object.fromEntries(fields.map((f: any) => [f.name, ''])));
         } catch (e: any) {
           message.error(e.message || '发送失败');
         } finally {
