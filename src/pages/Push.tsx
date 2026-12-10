@@ -115,6 +115,11 @@ export default function Push() {
       const v = String(fieldValues[f.name] || '').trim();
       if (!v) { message.warning(`请填写${f.label}`); return; }
       if (f.maxLength && v.length > f.maxLength) { message.warning(`${f.label}最多 ${f.maxLength} 字`); return; }
+      // time* 占位只接受标准时间格式，否则微信回 47003、服务通知发不出去。
+      if (f.type === 'time' && !/^\d{4}-\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}(:\d{2})?$/.test(v)) {
+        message.warning(`${f.label}格式应为 YYYY-MM-DD HH:mm，例如 2026-12-10 10:00`);
+        return;
+      }
       payload[f.name] = v;
     }
     const sendTitle = title || payload[fields[0].name] || '通知';
@@ -128,7 +133,13 @@ export default function Push() {
         try {
           const r = await api.sendPush({ memberIds: selected, templateKey, fields: payload });
           setResult(r);
-          message.success(`已发送 ${r.total} 名学员${r.wxSent ? `，微信送达 ${r.wxSent} 人` : ''}`);
+          if (r.wxFailed && r.wxReasons?.length) {
+            message.warning(`站内消息已发送 ${r.total} 人；微信未送达 ${r.wxFailed} 人：${r.wxReasons.join('；')}`);
+          } else if (r.wxFailed) {
+            message.warning(`站内消息已发送 ${r.total} 人，微信未送达 ${r.wxFailed} 人（未订阅/无额度）`);
+          } else {
+            message.success(`已发送 ${r.total} 名学员${r.wxSent ? `，微信送达 ${r.wxSent} 人` : ''}`);
+          }
         } catch (e: any) {
           message.error(e.message || '发送失败');
         } finally {
@@ -216,7 +227,7 @@ export default function Push() {
                 <Alert
                   type="success" showIcon
                   message={`已提交 ${result.total} 名学员`}
-                  description={`站内消息 ${result.total} 条；微信送达 ${result.wxSent} 条${result.wxFailed ? `，未送达 ${result.wxFailed} 条（未订阅/无额度/微信校验失败，详见服务端日志）` : ''}${result.skipped ? `；跳过 ${result.skipped} 名越权学员` : ''}。`}
+                  description={`站内消息 ${result.total} 条；微信送达 ${result.wxSent} 条${result.wxFailed ? `，未送达 ${result.wxFailed} 条${result.wxReasons?.length ? `：${result.wxReasons.join('；')}` : '（未订阅/无额度）'}` : ''}${result.skipped ? `；跳过 ${result.skipped} 名越权学员` : ''}。`}
                 />
               )}
               <Button type="primary" icon={<SendOutlined />} loading={sending} onClick={submit} block>
