@@ -14,7 +14,7 @@ const COURSE_TYPES = [
   { value: 'time', label: '限课时不限课次' },
   { value: 'lessons', label: '限课次不限课时' },
 ];
-// 课程类型以 course_type 为准；台账 unlimited_lessons 是报名快照，改类型后会过期，仅作老接口兜底
+// 课程类型以 course_type 为准；unlimited_lessons 仅作老接口兜底（来自课程表）
 const courseTypeOf = (c: any) => c?.course_type || (Number(c?.unlimited_lessons) === 1 ? 'time' : 'lessons');
 const isTimeCourse = (c: any) => courseTypeOf(c) === 'time';
 const courseTypeLabel = (t: any) => COURSE_TYPES.find((o) => o.value === t)?.label || '限课次不限课时';

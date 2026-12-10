@@ -7,7 +7,7 @@ import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined }
 import { api, currentUser } from '../api.ts';
 import type { User } from '../types.ts';
 
-// 课程类型以 course_type 为准；台账 unlimited_lessons 是报名快照，课程改类型后会过期，仅作老接口兜底
+// 课程类型以 course_type 为准；unlimited_lessons 仅作老接口兜底（来自课程表）
 const isTimeCourse = (r: any) => r?.course_type != null ? r.course_type === 'time' : Number(r?.unlimited_lessons) === 1;
 // 与课程管理保持同一口径：不限课时显示「不限」，未设置有效期显示「不限」
 const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
