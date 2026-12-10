@@ -193,14 +193,14 @@ export default function Courses({ user }: { user?: User | null }) {
       // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
       ...(unlimited ? {} : { total_lessons: Number(s.total_lessons || 0) }),
       used_lessons: Number(s.used_lessons || 0),
-      valid_until: s.valid_until ? dayjs(s.valid_until) : null,
+      // 限课次课程不受有效期约束，不注册该字段，也不回填
+      ...(unlimited ? { valid_until: s.valid_until ? dayjs(s.valid_until) : null } : {}),
     });
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
     const unlimited = isTimeCourse(lessonEdit.record);
     const used = Number(v.used_lessons);
-    const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(used) || used < 0) {
       message.warning('已上课次数须为非负整数');
       return;
@@ -218,7 +218,9 @@ export default function Courses({ user }: { user?: User | null }) {
     try {
       const updated = await api.updateCourseHours(lessonEdit.record.id, lessonEdit.courseId, {
         ...(unlimited ? {} : { total_lessons: total }),
-        used_lessons: used, valid_until: validUntil,
+        used_lessons: used,
+        // 限课次课程不提交有效期，后端也会忽略该入参
+        ...(unlimited ? { valid_until: v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null } : {}),
       });
       setDetail((prev: any) => ({
         ...prev,
@@ -228,7 +230,7 @@ export default function Courses({ user }: { user?: User | null }) {
             s.id === lessonEdit.record.id ? { ...s, ...updated } : s),
         },
       }));
-      message.success('课次数与有效期已更新');
+      message.success(unlimited ? '课次数与有效期已更新' : '课次数已更新');
       setLessonEdit(null);
     } catch (e: any) { message.error(e.message); }
     finally { setLessonSaving(false); }
@@ -282,7 +284,8 @@ export default function Courses({ user }: { user?: User | null }) {
       { title: '总课次', dataIndex: 'total_lessons', render: (v: any, s: any) => totalText(v, isTimeCourse(s) ? 1 : 0) },
       { title: '已上课次', dataIndex: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
       { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v: any, s: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, isTimeCourse(s) ? 1 : 0)}</b> },
-      { title: '有效期至', dataIndex: 'valid_until', render: (v: any) => validUntilText(v) },
+      // 限课次不限课时不受有效期约束，不展示该列
+      ...(isTimeCourse(record) ? [{ title: '有效期至', dataIndex: 'valid_until', render: (v: any) => validUntilText(v) }] : []),
       {
         title: '操作', key: 'lesson_op',
         render: (_: any, s: any) => (
@@ -410,12 +413,16 @@ export default function Courses({ user }: { user?: User | null }) {
 
       <Modal
         open={!!lessonEdit}
-        title={lessonEdit ? `设置课次与有效期 · ${lessonEdit.record.name || '学员'}` : '设置课次与有效期'}
+        title={lessonEdit
+          ? `${isTimeCourse(lessonEdit.record) ? '设置课次与有效期' : '设置课次'} · ${lessonEdit.record.name || '学员'}`
+          : '设置课次'}
         okText="保存" cancelText="取消" confirmLoading={lessonSaving}
         onOk={saveLesson} onCancel={() => setLessonEdit(null)} forceRender
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          总课次由报名时课程默认课次初始化；不限课次的课程不限制总课次数，只受有效期约束。已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
+          {isTimeCourse(lessonEdit?.record)
+            ? '限课时不限课次：不限制总课次数，只受有效期约束。已上课次在教师打卡后自动 +1；有效期留空则按报名审核通过日的次日 + 课程有效期月数自动计算。'
+            : '限课次不限课时：总课次由报名时课程默认课次初始化，已上课次在教师打卡后自动 +1，不受有效期约束。'}
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
           {isTimeCourse(lessonEdit?.record) ? (
@@ -428,9 +435,11 @@ export default function Courses({ user }: { user?: User | null }) {
           <Form.Item label="已上课次数" name="used_lessons" rules={[{ required: true, message: '请输入已上课次数' }, nonNegativeInt('已上课次数')]}>
             <InputNumber min={0} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item label="有效期截止日期" name="valid_until" extra="不限课次的课程可手动指定；留空则自动计算，清空表示不再使用手动日期">
-            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear placeholder="自动计算" />
-          </Form.Item>
+          {isTimeCourse(lessonEdit?.record) && (
+            <Form.Item label="有效期截止日期" name="valid_until" extra="限课时不限课次的课程可手动指定；留空则自动计算，清空表示不再使用手动日期">
+              <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" allowClear placeholder="自动计算" />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
     </>
