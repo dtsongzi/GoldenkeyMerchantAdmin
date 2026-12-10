@@ -14,7 +14,9 @@ const COURSE_TYPES = [
   { value: 'time', label: '限课时不限课次' },
   { value: 'lessons', label: '限课次不限课时' },
 ];
+// 课程类型以 course_type 为准；台账 unlimited_lessons 是报名快照，改类型后会过期，仅作老接口兜底
 const courseTypeOf = (c: any) => c?.course_type || (Number(c?.unlimited_lessons) === 1 ? 'time' : 'lessons');
+const isTimeCourse = (c: any) => courseTypeOf(c) === 'time';
 const courseTypeLabel = (t: any) => COURSE_TYPES.find((o) => o.value === t)?.label || '限课次不限课时';
 const emptyAdmin = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, course_type: 'lessons', total_lessons: 0, valid_months: 0, teacher_id: undefined, status: 1, sort: 0 };
 const emptyApply = { title: '', category: '钢琴课', description: '', cover_image: '', photos: '[]', duration_min: 60, course_type: 'lessons', total_lessons: 0, valid_months: 0 };
@@ -186,7 +188,7 @@ export default function Courses({ user }: { user?: User | null }) {
 
   const openLessonEdit = (courseId: any, s: any) => {
     setLessonEdit({ courseId, record: s });
-    const unlimited = s.course_type === 'time' || Number(s.unlimited_lessons) === 1;
+    const unlimited = isTimeCourse(s);
     lessonForm.setFieldsValue({
       // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
       ...(unlimited ? {} : { total_lessons: Number(s.total_lessons || 0) }),
@@ -196,7 +198,7 @@ export default function Courses({ user }: { user?: User | null }) {
   };
   const saveLesson = async () => {
     const v = await lessonForm.validateFields();
-    const unlimited = lessonEdit.record.course_type === 'time' || Number(lessonEdit.record.unlimited_lessons) === 1;
+    const unlimited = isTimeCourse(lessonEdit.record);
     const used = Number(v.used_lessons);
     const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(used) || used < 0) {
@@ -277,9 +279,9 @@ export default function Courses({ user }: { user?: User | null }) {
       { title: '学员', dataIndex: 'name' },
       { title: '手机号', dataIndex: 'phone', render: (v: any) => v || '-' },
       { title: '排课课次', dataIndex: 'bookings', render: (v: any) => Number(v || 0) },
-      { title: '总课次', dataIndex: 'total_lessons', render: (v: any, s: any) => totalText(v, s.unlimited_lessons) },
+      { title: '总课次', dataIndex: 'total_lessons', render: (v: any, s: any) => totalText(v, isTimeCourse(s) ? 1 : 0) },
       { title: '已上课次', dataIndex: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v: any, s: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, s.unlimited_lessons)}</b> },
+      { title: '剩余课次', dataIndex: 'remaining_lessons', render: (v: any, s: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, isTimeCourse(s) ? 1 : 0)}</b> },
       { title: '有效期至', dataIndex: 'valid_until', render: (v: any) => validUntilText(v) },
       {
         title: '操作', key: 'lesson_op',
@@ -416,7 +418,7 @@ export default function Courses({ user }: { user?: User | null }) {
           总课次由报名时课程默认课次初始化；不限课次的课程不限制总课次数，只受有效期约束。已上课次在教师打卡后自动 +1。有效期可手动指定；留空则按报名审核通过日的次日 + 课程有效期月数自动计算。
         </Typography.Paragraph>
         <Form form={lessonForm} layout="vertical" preserve={false}>
-          {lessonEdit?.record?.course_type === 'time' || Number(lessonEdit?.record?.unlimited_lessons) === 1 ? (
+          {isTimeCourse(lessonEdit?.record) ? (
             <Form.Item label="总课次数"><Input value="不限" disabled style={{ width: '100%' }} /></Form.Item>
           ) : (
             <Form.Item label="总课次数" name="total_lessons" rules={[{ required: true, message: '请输入总课次数' }, nonNegativeInt('总课次数')]}>

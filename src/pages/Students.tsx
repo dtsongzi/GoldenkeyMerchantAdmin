@@ -7,6 +7,8 @@ import { EditOutlined, DeleteOutlined, StopOutlined, UndoOutlined, KeyOutlined }
 import { api, currentUser } from '../api.ts';
 import type { User } from '../types.ts';
 
+// 课程类型以 course_type 为准；台账 unlimited_lessons 是报名快照，课程改类型后会过期，仅作老接口兜底
+const isTimeCourse = (r: any) => r?.course_type != null ? r.course_type === 'time' : Number(r?.unlimited_lessons) === 1;
 // 与课程管理保持同一口径：不限课时显示「不限」，未设置有效期显示「不限」
 const remainingText = (v: any, unlimited: any) => (Number(unlimited) === 1 || Number(v) === -1 ? '不限' : Number(v || 0));
 const totalText = (v: any, unlimited: any) => (Number(unlimited) === 1 ? '不限' : Number(v || 0));
@@ -48,7 +50,7 @@ export default function Students({ user }: { user?: User | null }) {
 
   const openLessonEdit = (memberId: any, r: any) => {
     setLessonEdit({ memberId, courseId: r.course_id, record: r });
-    const unlimited = r.course_type === 'time' || Number(r.unlimited_lessons) === 1;
+    const unlimited = isTimeCourse(r);
     form.setFieldsValue({
       // 不限课次没有总课次上限，表单不注册该字段，避免显示 0 或触发「已上大于总课次」校验
       ...(unlimited ? {} : { total_lessons: r.total_lessons }),
@@ -58,7 +60,7 @@ export default function Students({ user }: { user?: User | null }) {
   };
   const saveLesson = async () => {
     const v = await form.validateFields();
-    const unlimited = lessonEdit.record.course_type === 'time' || Number(lessonEdit.record.unlimited_lessons) === 1;
+    const unlimited = isTimeCourse(lessonEdit.record);
     const used = Number(v.used_lessons);
     const validUntil = v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null;
     if (!Number.isInteger(used) || used < 0) {
@@ -145,13 +147,13 @@ export default function Students({ user }: { user?: User | null }) {
     { title: '课程', dataIndex: 'course_title', key: 'course_title' },
     { title: '授课教师', dataIndex: 'teacher_name', key: 'teacher_name', render: (v: any) => v || '-' },
     { title: '课程类型', key: 'course_type', render: (_: any, r: any) => (
-      <Tag color={r.course_type === 'time' || Number(r.unlimited_lessons) === 1 ? 'purple' : 'blue'}>
-        {r.course_type === 'time' || Number(r.unlimited_lessons) === 1 ? '限课时不限课次' : '限课次不限课时'}
+      <Tag color={isTimeCourse(r) ? 'purple' : 'blue'}>
+        {isTimeCourse(r) ? '限课时不限课次' : '限课次不限课时'}
       </Tag>
     ) },
-    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, r: any) => totalText(v, r.unlimited_lessons) },
+    { title: '总课次', dataIndex: 'total_lessons', key: 'total_lessons', render: (v: any, r: any) => totalText(v, isTimeCourse(r) ? 1 : 0) },
     { title: '已上课次', dataIndex: 'used_lessons', key: 'used_lessons', render: (v: any) => <b style={{ color: '#2c6b48' }}>{Number(v || 0)}</b> },
-    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v: any, r: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, r.unlimited_lessons)}</b> },
+    { title: '剩余课次', dataIndex: 'remaining_lessons', key: 'remaining_lessons', render: (v: any, r: any) => <b style={{ color: '#a8843a' }}>{remainingText(v, isTimeCourse(r) ? 1 : 0)}</b> },
     { title: '有效期至', dataIndex: 'valid_until', key: 'valid_until', render: (v: any) => validUntilText(v) },
     { title: '操作', key: 'op', render: (_: any, r: any) => (
       <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openLessonEdit(memberId, r)}>修改课次</Button>
@@ -224,7 +226,7 @@ export default function Students({ user }: { user?: User | null }) {
               学员：{lessonEdit.record.member_name || ''} ｜ 课程：{lessonEdit.record.course_title || ''}
             </Typography.Paragraph>
             <Form form={form} layout="vertical" preserve={false}>
-              {lessonEdit.record.course_type === 'time' || Number(lessonEdit.record.unlimited_lessons) === 1 ? (
+              {isTimeCourse(lessonEdit.record) ? (
                 <Form.Item label="总课次数"><Input value="不限" disabled style={{ width: '100%' }} /></Form.Item>
               ) : (
                 <Form.Item name="total_lessons" label="总课次数" rules={[
